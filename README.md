@@ -39,7 +39,7 @@ To use a **real brain** drop `FARM_BACKEND=mock` (see [The brain](#the-brain-whe
 
 ## Use it as a Claude skill (Claude Code plugin)
 
-The repository is also a Claude Code plugin with one skill. Install it and ask Claude *"test my site with a farm of agents"*: it creates the project in **your** repo, reads your code to write the personas, runs the safety checks and a pilot, **asks you before spending**, runs the farm and summarises the report.
+The repository is also a Claude Code plugin with one skill. Install it and ask Claude *"test my site with a farm of agents"*: it first **asks you** about your audience, where the app is exposed, test accounts/keys, and how many agents to create and run in parallel; then it creates the project in **your** repo, reads your code to write the personas, runs the safety checks and a pilot, **asks you before spending**, runs the farm and summarises the report.
 
 ```text
 /plugin marketplace add raulpfo/web-testing-agent-farm

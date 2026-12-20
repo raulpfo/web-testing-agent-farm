@@ -39,7 +39,7 @@ Para usar un **cerebro real**, quita `FARM_BACKEND=mock` (ver [El cerebro](#el-c
 
 ## Úsala como skill de Claude (plugin de Claude Code)
 
-El repositorio es también un plugin de Claude Code con una skill. Instálala y pídele a Claude *«prueba mi web con una granja de agentes»*: crea el proyecto en **tu** repositorio, lee tu código para escribir las personas, hace las comprobaciones de seguridad y un piloto, **te pregunta antes de gastar**, lanza la granja y te resume el informe.
+El repositorio es también un plugin de Claude Code con una skill. Instálala y pídele a Claude *«prueba mi web con una granja de agentes»*: primero **te pregunta** por tu público, dónde está expuesta la app, cuentas de prueba o claves, y cuántos agentes crear y cuántos ejecutar en paralelo; luego crea el proyecto en **tu** repositorio, lee tu código para escribir las personas, hace las comprobaciones de seguridad y un piloto, **te pregunta antes de gastar**, lanza la granja y te resume el informe.
 
 ```text
 /plugin marketplace add raulpfo/web-testing-agent-farm
