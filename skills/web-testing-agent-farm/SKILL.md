@@ -1,6 +1,6 @@
 ---
 name: web-testing-agent-farm
-description: Test a website that is still in development by running a farm of simulated people (personas with different ages, languages, devices and accessibility needs) that browse it with Playwright, then produce a prioritised UX, accessibility and trust report. Use when the user wants to "test my web with agents / simulated users", find usability or accessibility problems, see how different kinds of visitors react to their site, or run a pilot of N agents against localhost or a staging site they own.
+description: Test a website that is still in development by first interviewing the user (audience, where the app is exposed, test accounts and keys, number of agents and parallelism), then running a farm of simulated people (personas with different ages, languages, devices and accessibility needs) that browse it with Playwright, then produce a prioritised UX, accessibility and trust report. Use when the user wants to "test my web with agents / simulated users", find usability or accessibility problems, see how different kinds of visitors react to their site, or run a pilot of N agents against localhost or a staging site they own.
 ---
 
 # Web Testing Agent Farm
@@ -24,7 +24,38 @@ npx --prefix "$FARM_ROOT" playwright install chromium
 
 Never write the user's projects or run results inside `$FARM_ROOT`: a plugin update replaces that folder. They live in the **user's own repo** (below).
 
-## 1. Safety first (do this before anything else)
+## 1. Ask the opening questions (before creating anything)
+
+Before touching files, run a short interview so the farm is built for *this* product and not a generic one. First read what you can (README, routes, package.json, copy on the pages, an existing `.env.example`) and **pre-fill the answers you can infer**; then ask the user, **in the user's own language and in one message** (not one question per turn), only what is still open. Offer concrete options and a recommended default for each, so the user can answer with "the defaults" if they want.
+
+**A. Audience: who visits the app?**
+- Who is the product for (the declared audience), and who actually shows up or might show up (people outside it, sceptics, competitors, first-timers)?
+- Rough ages, languages and devices (mobile vs desktop) of those visitors, and how they arrive (a friend's link, search, an ad, an email).
+- Which accessibility needs matter (screen reader, keyboard only, low vision, motor, dyslexia…). If unsure, recommend 1 each of the first four.
+- The main goal of a visit (sign up, buy, find information, contact…): it becomes the funnel `milestones`.
+→ Feeds `productContext`, `visitorIntro`, `archetypes.mjs` (`fit`, `langs`, `devices`, `goals`), `groups`, `a11y`, `milestones`.
+
+**B. Where is the app exposed?**
+- `localhost` / a dev server (give the port and how to start it), a **staging** URL, or **production**? Do they own the site or have permission to test it?
+- Is it behind a VPN, IP allow-list, HTTP basic auth, a staging password or a Cloudflare/WAF rule? Does it use other origins (API, CDN, auth provider) that must be allowed?
+- Does it have a database or real customer data behind it? Which one is the dev/test database?
+→ Feeds `baseUrl`, `ownershipConfirmed` (only for non-local sites the user says are theirs), `allowedOrigins`, `preflight`. **Recommend localhost or staging; if the user names production, say so plainly, keep writes simulated and push for a staging copy or a very small run.**
+
+**C. Test accounts and keys**
+- Does the app have areas behind a login? If so, is there a **test account** (user, role) the agents may use, and does it need more than one role (visitor, customer, admin)?
+- Does the site need any key or token to work in the test environment (staging password, API key, invite code)? Does the user want the farm's own brain on their Claude login (default, no key) or on an API key (`FARM_BACKEND=anthropic-api`)?
+- Be honest about what the farm can do today: it has **no built-in login** and no way to inject cookies or credentials; agents type the fictitious `testData` (`emailDomain`, `password`) into forms and writes are simulated. So: for sign-up/login flows keep them simulated with `simulate` rules or a `guard.mjs`; for pages that need a real session, say that those areas will not be reached unless the user adds a staging bypass, and note it in the report's limitations. Do not invent a login feature or pretend areas were tested.
+- **Never ask the user to paste passwords, tokens or API keys into the chat, and never write them into `project.json`, `archetypes.mjs`, committed files or the report.** Ask them to export them as environment variables (`FARM_SITE_PASSWORD=…`) and reference them with `${VAR}` in `project.json`; check `agent-farm/runs/` and any `.env` are in `.gitignore`. If a secret has already been pasted, tell the user to rotate it.
+
+**D. How many agents, and how many at once**
+- Total number of agents to create (`--n`) and how many to run in parallel (`--concurrency`). If the user has no number, recommend: pilot of **4**, first full run of **10–15** agents with concurrency **3–4**, and only then scale up (50–100) once the pilot's projection is accepted.
+- Explain the trade-off in one line: each parallel agent is a headless browser plus model calls, so more parallelism finishes sooner but loads the user's machine, can hit rate limits of their Claude plan, and hammers a shared staging server. Recommend **concurrency 2–3 for a remote/staging site** and 4–6 only for localhost on a capable machine.
+- Their budget ceiling in USD (`--budget`) and whether they want a time limit.
+→ Feeds `defaults` in `project.json` and the `--n`, `--concurrency`, `--budget` flags of the commands below.
+
+Then **play the answers back in a few lines** (audience, URL and exposure, accounts/keys approach, N and concurrency, budget) and get a "yes" before moving on. Everything in sections 3-7 uses these answers; do not re-ask what was answered.
+
+## 2. Safety first (do this before creating the project)
 
 - Only test sites the user **owns or may test**: normally `localhost` / a dev server. The farm refuses non-local addresses unless the project sets `"ownershipConfirmed": true`; only set it if the user tells you the site is theirs.
 - Never point it at production data. If the site has a database, add a `preflight` check that the dev database is the one configured (see `docs/CONFIG.md`), and never print secrets.
@@ -32,7 +63,7 @@ Never write the user's projects or run results inside `$FARM_ROOT`: a plugin upd
 - With the default brain, the text of every page the agents see goes to the model provider. Say so if the site might show real customer data.
 - Do not edit the user's site code unless they ask. The findings are hypotheses: verify serious ones on the site before proposing a fix.
 
-## 2. Create the project in the user's repo
+## 3. Create the project in the user's repo
 
 ```bash
 node "$FARM_ROOT/bin/farm.mjs" init <short-name> --dir ./agent-farm
@@ -40,37 +71,37 @@ node "$FARM_ROOT/bin/farm.mjs" init <short-name> --dir ./agent-farm
 
 This creates `./agent-farm/<short-name>/` with `project.json` and `archetypes.mjs`. Keep results in the same place: `export FARM_RUNS_DIR="$PWD/agent-farm/runs"` for every farm command (suggest adding `agent-farm/runs/` to `.gitignore`).
 
-Fill it in by **reading the user's project** (README, routes, package.json, copy on the pages) and asking only what you cannot infer:
+Fill it in from the answers to the opening questions (section 1) and from **reading the user's project**; ask again only what is still missing:
 
 - `name`, `baseUrl` (e.g. `http://localhost:3000`, check the dev server is running), `language` of the report (`en` or `es`).
 - `visitorIntro`: what a visitor knows on arrival, kept vague. `productContext`: what the product is and its declared audience.
 - Who visits: edit `archetypes.mjs` for this product (groups, ages, languages, devices, goals, worries, quirks). Include some people **outside** the target audience (`fit: "fuera"`) and a sceptic. The text lists are written in the project's language.
 - `groups` (readable group names), `a11y` counts (e.g. `{ "screenreader": 1, "keyboard": 1, "lowvision": 1, "motor": 1 }`), `milestones` for the funnel (pricing seen, sign-up opened, form submitted…), `simulate` rules for the forms the site really has, `hideSelectors` for dev overlays.
-- Start small: **10–15 people** total for a first run. Full reference: `$FARM_ROOT/docs/CONFIG.md`.
+- Start small: **10–15 people** total for a first run, or the number the user chose in question D (pilot first). Full reference: `$FARM_ROOT/docs/CONFIG.md`.
 
-## 3. Check, preview, pilot
+## 4. Check, preview, pilot
 
 ```bash
 node "$FARM_ROOT/bin/farm.mjs" check   ./agent-farm/<short-name>   # server up, brain available, preflight
 node "$FARM_ROOT/bin/farm.mjs" profiles ./agent-farm/<short-name>  # preview the personas (free)
-node "$FARM_ROOT/bin/farm.mjs" pilot   ./agent-farm/<short-name> --n 4   # real, small; prints a projection
+node "$FARM_ROOT/bin/farm.mjs" pilot   ./agent-farm/<short-name> --n 4 --concurrency 2   # real, small; prints a projection
 ```
 
 The default brain is `claude -p` with the Claude the user is already logged into: no key needed, and it counts against their usage like any other Claude use. `FARM_BACKEND=mock` runs the whole pipeline for free with canned answers (useful to verify the setup); `FARM_BACKEND=anthropic-api` needs their own key and prices (see the README).
 
-## 4. Cost: always tell the user before spending
+## 5. Cost: always tell the user before spending
 
 Report the pilot's projection (USD, tokens, minutes) and **ask for a go-ahead before the full run**. Rough measured guide (default models): ~0.007 USD and 1–2 min per agent; the final analysis report is the bigger item (2.4 USD for 100 agents, 0.2–0.6 USD for 2–6). `report --no-llm` gives the statistics and screenshots for free. See the README's Cost section.
 
-## 5. Run and report
+## 6. Run and report
 
 ```bash
-node "$FARM_ROOT/bin/farm.mjs" run    ./agent-farm/<short-name> --n 12 --concurrency 4 --budget 2 --run first
+node "$FARM_ROOT/bin/farm.mjs" run    ./agent-farm/<short-name> --n <N> --concurrency <C> --budget <USD> --run first   # N, C and budget from question D
 node "$FARM_ROOT/bin/farm.mjs" report ./agent-farm/<short-name> --run first
 ```
 
 A run can be resumed with the same `--run`, and stopped by creating a `STOP` file in its run folder. Reports land in `$FARM_RUNS_DIR/<short-name>/<run>/informe/` (`informe.html`, `informe.md`, `hallazgos.csv`, `agentes.csv`, `datos.json`).
 
-## 6. Hand the results back
+## 7. Hand the results back
 
 Open or send `informe.html`, and summarise for the user: the verdict, the P0/P1 priorities with their reach (how many people, which types), the quick wins, and what works. Then **verify the top findings in the real site** before suggesting code changes, and offer to fix them. Say plainly what the study cannot tell: the people are simulated, so it finds failures and confusion fast but does not measure real purchase intent or replace tests with real users.
