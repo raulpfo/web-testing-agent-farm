@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getText } from "./i18n/index.mjs";
+import { validateAuth } from "./auth.mjs";
 
 export const DEFAULTS = {
   entryPath: "/",
@@ -78,6 +79,7 @@ export function validateProject(p) {
   need(p.writes === "simulate" || p.writes === "allow", '"writes" must be "simulate" (default, safest) or "allow".');
   need(!p.simulate || Array.isArray(p.simulate), '"simulate" must be a list of rules.');
   for (const r of p.simulate ?? []) { try { new RegExp(r.pathRegex ?? ""); } catch { errs.push(`simulate rule has an invalid pathRegex: ${r.pathRegex}`); } }
+  errs.push(...validateAuth(p.auth));
   // Safety: do not point the farm at someone else's server by accident.
   if (base) {
     const remote = [base.origin, ...(p.allowedOrigins ?? [])].filter((o) => { try { return !isLocalHost(new URL(o).hostname); } catch { return false; } });

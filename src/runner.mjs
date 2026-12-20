@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 import { runAgent } from "./agent.mjs";
+import { authenticate } from "./auth.mjs";
 import { totals } from "./llm.mjs";
 
 export async function runFarm({ project, projectDir, profiles, runDir, concurrency = 6, maxSteps, model, budgetUsd = 5, perAgentBudgetUsd = project.defaults?.perAgentBudgetUsd ?? 0.25 }) {
@@ -16,13 +17,17 @@ export async function runFarm({ project, projectDir, profiles, runDir, concurren
   let done = total - queue.length, spent = 0;
   const started = Date.now();
   const browser = await chromium.launch();
+  // Sign in once per account that this run needs (a failed login stops everything before any agent starts).
+  let sessions;
+  try { sessions = await authenticate(browser, project, projectDir, { only: new Set(queue.map((p) => p.account).filter(Boolean)), log }); }
+  catch (e) { await browser.close(); throw e; }
   const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
     while (queue.length) {
       if (fs.existsSync(path.join(runDir, "STOP"))) { log("STOP file found: no more agents will be launched"); return; }
       if (totals.costUsd > budgetUsd) { log(`Global budget exceeded (${totals.costUsd.toFixed(2)} USD): no more agents will be launched`); return; }
       const agent = queue.shift();
       log(`▶ ${agent.id} ${agent.name} (${agent.archetype}, ${agent.lang}, ${agent.device}${agent.a11y ? ", " + agent.a11y.mode : ""})`);
-      const r = await runAgent({ browser, agent, project, projectDir, runDir, maxSteps, model, budgetUsd: perAgentBudgetUsd, log }).catch((e) => ({ id: agent.id, status: "harness-failure", error: String(e) }));
+      const r = await runAgent({ browser, sessions, agent, project, projectDir, runDir, maxSteps, model, budgetUsd: perAgentBudgetUsd, log }).catch((e) => ({ id: agent.id, status: "harness-failure", error: String(e) }));
       done++; spent = totals.costUsd;
       const secs = Math.round((Date.now() - started) / 1000);
       log(`■ ${agent.id} ${r.status} · ${r.steps?.length ?? 0} steps · ${Math.round((r.durationMs ?? 0) / 1000)} s · ${(r.usage?.cost ?? 0).toFixed(4)} USD · progress ${done}/${total} · total ${secs} s · ${spent.toFixed(2)} USD`);

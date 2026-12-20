@@ -75,7 +75,9 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
       ];
       if (a.a11y) lines.push(`Necesidad de accesibilidad — ${a.a11y.label}: ${a.a11y.note}`);
       if (mode === "keyboard") lines.push("En esta sesión NO puedes hacer clic ni escribir por referencia: solo usas las acciones «tecla», «escribir» (escribe en el elemento con foco), «bajar», «subir», «ir», «atras» y «terminar».");
-      lines.push(`Si decides registrarte o iniciar sesión, usa: email ${a.email} y contraseña ${a.password} (datos ficticios).`);
+      const acct = a.account ? project.auth?.accounts?.find((x) => x.id === a.account) : null;
+      if (acct) lines.push(`Ya has iniciado sesión en la web con una cuenta existente${acct.label ? ` (${acct.label})` : ""}: no te registres ni inicies sesión otra vez. Si no puedes hacer algo que esperarías poder hacer con la sesión iniciada, dilo.`);
+      else lines.push(`Si decides registrarte o iniciar sesión, usa: email ${a.email} y contraseña ${a.password} (datos ficticios).`);
       return lines.join("\n");
     },
     historyEmpty: "(es tu primera pantalla)",

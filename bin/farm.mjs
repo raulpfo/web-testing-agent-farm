@@ -9,6 +9,8 @@ import { preflight } from "../src/preflight.mjs";
 import { runFarm, loadResults } from "../src/runner.mjs";
 import { totals, setPricing } from "../src/llm.mjs";
 import { loadProject, initProject, listProjects } from "../src/project.mjs";
+import { assignAccounts, authenticate, hasAuth } from "../src/auth.mjs";
+import { chromium } from "playwright";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [cmd, projectRef, ...rest] = process.argv.slice(2);
@@ -44,7 +46,7 @@ try { loaded = await loadProject(root, projectRef); } catch (e) { fail(e.message
 const { project, projectDir, archetypes, a11yProfiles } = loaded;
 setPricing(project.pricing);
 const seed = Number(opt("seed", project.seed ?? 20261220));
-const allProfiles = generateProfiles({ archetypes, a11yProfiles, seed, testData: project.testData });
+const allProfiles = assignAccounts(generateProfiles({ archetypes, a11yProfiles, seed, testData: project.testData }), project, archetypes);
 const runsBase = process.env.FARM_RUNS_DIR ? path.resolve(process.env.FARM_RUNS_DIR) : path.join(root, "runs");
 const runsDir = path.join(runsBase, project.id);
 const stamp = () => new Date().toISOString().replace(/[-:]/g, "").slice(0, 13);
@@ -65,8 +67,22 @@ function checkBrain() {
   return [{ ok: r.status === 0, text: r.status === 0 ? `brain: claude-cli (${r.stdout.trim()})` : "brain: `claude` not found. Install Claude Code, or set FARM_BACKEND=anthropic-api (needs a key) or FARM_BACKEND=mock (free, for testing)." }];
 }
 
+/** Really signs in once with each account (no agents, no model calls) so a wrong password is found before spending anything. */
+async function checkLogins() {
+  if (!hasAuth(project)) return [];
+  const out = [];
+  const browser = await chromium.launch();
+  try {
+    for (const acc of project.auth.accounts) {
+      try { await authenticate(browser, project, projectDir, { only: new Set([acc.id]) }); out.push({ ok: true, text: `login: account "${acc.id}" signs in` }); }
+      catch (e) { out.push({ ok: false, text: String(e.message ?? e) }); }
+    }
+  } finally { await browser.close(); }
+  return out;
+}
+
 async function requireSafe() {
-  const res = [...(await preflight(project)), ...checkBrain()];
+  const res = [...(await preflight(project)), ...(cmd === "check" ? await checkLogins() : []), ...checkBrain()];
   for (const r of res) console.log(`${r.ok ? "✔" : "✘"} ${r.text}`);
   if (res.some((r) => !r.ok)) fail("\nPre-flight checks failed: nothing was launched.", 2);
 }
@@ -77,7 +93,7 @@ else if (cmd === "profiles") {
   fs.mkdirSync(runsDir, { recursive: true });
   fs.writeFileSync(path.join(runsDir, "profiles.json"), JSON.stringify(allProfiles, null, 1));
   console.log(JSON.stringify(distribution(allProfiles), null, 1));
-  for (const p of allProfiles.slice(0, 5)) console.log(`\n${p.id} ${p.name} (${p.age}) ${p.archetypeLabel} · ${p.lang} · ${p.device}${p.a11y ? " · " + p.a11y.label : ""}\n  goal: ${p.goal}\n  worries: ${p.concerns.join("; ")}`);
+  for (const p of allProfiles.slice(0, 5)) console.log(`\n${p.id} ${p.name} (${p.age}) ${p.archetypeLabel} · ${p.lang} · ${p.device}${p.a11y ? " · " + p.a11y.label : ""}${p.account ? " · account: " + p.account : ""}\n  goal: ${p.goal}\n  worries: ${p.concerns.join("; ")}`);
 }
 
 else if (cmd === "pilot") {
@@ -87,7 +103,7 @@ else if (cmd === "pilot") {
   const runDir = path.join(runsDir, `pilot-${stamp()}`);
   console.log(`Pilot: ${sample.length} agents (${sample.map((p) => p.id).join(", ")}), ${concurrency} at a time → ${runDir}`);
   const t0 = Date.now();
-  await runFarm({ project, projectDir, profiles: sample, runDir, concurrency, maxSteps: Number(opt("steps", project.maxSteps)), model: project.model, budgetUsd: 2 });
+  try { await runFarm({ project, projectDir, profiles: sample, runDir, concurrency, maxSteps: Number(opt("steps", project.maxSteps)), model: project.model, budgetUsd: 2 }); } catch (e) { fail(String(e.message ?? e), 2); }
   const results = loadResults(runDir);
   const wall = (Date.now() - t0) / 1000;
   const sum = (f) => results.reduce((s, r) => s + f(r), 0);
@@ -122,7 +138,8 @@ else if (cmd === "run") {
   if (pilots.length && backend !== "mock") { const e = JSON.parse(fs.readFileSync(path.join(runsDir, pilots.at(-1), "estimate.json"), "utf8")); console.log(`Last pilot projected ~${(e.agents_cost_usd * profiles.length / e.projection_for).toFixed(2)} USD and ~${e.minutes["6 in parallel"] * profiles.length / e.projection_for | 0} min (6 in parallel) for ${profiles.length} agents.`); }
   else if (backend !== "mock") console.log("Tip: run a pilot first (node bin/farm.mjs pilot …) to get a cost and time estimate.");
   console.log(`Run ${runId}: ${profiles.length} agents, ${concurrency} at a time, budget ${budget} USD → ${runDir}`);
-  const summary = await runFarm({ project, projectDir, profiles, runDir, concurrency, maxSteps: Number(opt("steps", project.maxSteps)), model: project.model, budgetUsd: budget });
+  let summary;
+  try { summary = await runFarm({ project, projectDir, profiles, runDir, concurrency, maxSteps: Number(opt("steps", project.maxSteps)), model: project.model, budgetUsd: budget }); } catch (e) { fail(String(e.message ?? e), 2); }
   console.log(JSON.stringify(summary, null, 1));
   console.log(`Next: node bin/farm.mjs report ${projectRef} --run ${runId}`);
 }
