@@ -1,0 +1,10 @@
+node_modules/
+runs/
+.sandbox/
+.DS_Store
+.env
+.env.*
+
+# Your own projects stay private: only the example in ./examples is published.
+projects/*
+!projects/.gitkeep
