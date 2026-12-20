@@ -123,6 +123,7 @@ export function generateProfiles({ archetypes, a11yProfiles = [], seed = 2026122
 export function pilotSample(profiles, n = 6) {
   const picked = [];
   const take = (pred) => { const x = profiles.find((p) => !picked.includes(p) && pred(p)); if (x) picked.push(x); };
+  for (const acc of [...new Set(profiles.map((p) => p.account).filter(Boolean))]) take((p) => p.account === acc && !p.a11y); // one per logged-in account
   take((p) => p.a11y?.mode === "screenreader");
   const mainLang = Object.entries(profiles.reduce((m, p) => ((m[p.lang] = (m[p.lang] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1])[0]?.[0];
   for (const lang of [...new Set(profiles.map((p) => p.lang))].filter((l) => l !== mainLang)) take((p) => p.lang === lang); // one person per other language

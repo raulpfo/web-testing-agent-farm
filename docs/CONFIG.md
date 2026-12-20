@@ -34,7 +34,7 @@ Any string may use `${VAR}` or `${VAR:-default}`, replaced from the environment 
 | `productContext` | – | Facts for the analyst: what the product is and its declared target audience. |
 | `groups` | group id | Readable names of the groups in your archetypes: `{ "cooks": "Home cooks" }`, or per language `{ "cooks": { "en": "Home cooks", "es": "Cocineros" } }`. |
 | `a11y` | none | How many people get each accessibility need: `{ "screenreader": 2, "keyboard": 2, "lowvision": 1, "lowvision400": 1, "motor": 1, "dyslexia": 1, "cognitive": 1, "vestibular": 1 }`. They are spread across groups, only among archetypes with `a11yOk: true`. |
-| `testData` | `{ "emailDomain": "example.com", "password": "Test-Password-2026!" }` | Fictitious data personas type into forms. Keep a reserved domain (`example.com`). |
+| `testData` | `{ "emailDomain": "example.com", "password": "Test-Password-2026!" }` | Fictitious data personas type into forms when *they* sign up. Keep a reserved domain (`example.com`). Logged-in agents use the real test accounts of `auth` (below). |
 | `seed` | `20261220` | Seed of the persona generator (override per run with `--seed`). Same seed + same archetypes = same people. |
 
 ### Brain, limits and prices
@@ -97,6 +97,39 @@ Everything the guard answers, and every blocked foreign origin, appears in the r
 
 `envFile` reads the key from a dotenv file, relative paths are relative to the project folder, and **only the host is ever printed**, never the credentials.
 
+### Login and test accounts (`auth`)
+
+By default agents arrive as anonymous visitors. To let them explore the parts of the app that need a login, add an `auth` block. The farm signs in **once per account** before any agent starts, keeps the session **in memory only** (never on disk, never in the report), and gives each agent a copy of the session of the account it is assigned. If a login fails, nothing else starts and the error never shows the password.
+
+```json
+"auth": {
+  "login": { "path": "/login", "usernameSelector": "#email", "passwordSelector": "#password", "submitSelector": "button[type=submit]", "successUrlRegex": "^/dashboard" },
+  "accounts": [
+    { "id": "customer", "label": "Customer", "username": "${FARM_USER}", "password": "${FARM_PASS}", "share": 3 },
+    { "id": "admin",    "label": "Admin",    "storageState": "admin.state.json" }
+  ],
+  "anonymousShare": 0.2,
+  "httpCredentials": { "username": "${STAGING_USER}", "password": "${STAGING_PASS}" },
+  "extraHTTPHeaders": { "x-staging-key": "${STAGING_KEY}" }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `accounts[].id` / `label` | Id (used by archetypes and the report) and a readable role shown to the agent ("signed in as a Customer"). `none` is reserved. |
+| `accounts[].username` / `password` | Test account credentials. **Always `${ENV_VAR}`**, never the literal value (see below). |
+| `accounts[].storageState` | Alternative to username/password: a Playwright session file (relative to the project folder), for SSO, 2FA or captchas the farm cannot type. Create it with `npx playwright codegen --save-storage=admin.state.json <url>` (log in by hand, close the window) and keep it out of git. |
+| `accounts[].share` | Weight when sharing accounts among people (default 1). Archetypes can pin an account instead: `account: "admin"` (or `"none"` for logged out). |
+| `accounts[].login` | Per-account override of the shared `login`. |
+| `login.type` | `"form"` (default): opens `login.path` and fills the form like a person. Selectors are guessed (email/user input, password input, submit button) unless you give `usernameSelector`, `passwordSelector`, `submitSelector`. Success is "left the login page", or `successUrlRegex` (tested on path + query), or `successSelector`; `failureSelector` makes a wrong password fail fast. |
+| | `"request"`: posts the credentials to an API: `{ "type": "request", "url": "/api/login", "method": "POST", "json": { "email": "{{username}}", "password": "{{password}}" }, "expectStatus": [200], "tokenJsonPath": "data.token", "tokenHeader": "Authorization", "tokenPrefix": "Bearer " }`. Cookies are kept; the optional token is sent as a header on every request of the agents. |
+| `anonymousShare` | Fraction (0–1) of people who stay logged out, so the public face is still tested. Default 0. |
+| `httpCredentials`, `extraHTTPHeaders` | Protection in front of the site (basic auth, a staging key). Applied to every agent, only for the site's own origin (credentials) and allowed origins. |
+
+**Safety.** The login itself is the only thing allowed to write to the real server (it may create a session or update "last login"); origins stay restricted. Everything the agents do afterwards (forms, checkout, profile changes…) is still simulated by the guard, and `check` signs in once with each account so a wrong password is found before spending anything. Use **dedicated test accounts** in a dev or staging environment, with no real data and the least privilege that still lets the agents see the screens you want tested. Keep passwords in environment variables (`export FARM_PASS=…`), never in `project.json`, chat or git, and add any `*.state.json` to `.gitignore`.
+
+**Limits.** All agents of an account share one session: if the site allows a single session per user, or the session expires during the run, later agents will find themselves logged out (use more accounts, or a longer session on staging). Sessions that need 2FA or captcha need a `storageState`. Because writes are simulated, a flow like "change my password" is not really executed.
+
 ### Milestones (the funnel)
 
 Each milestone is a yes/no per person ("did they ever reach it?") and becomes a row of the report's funnel. Give it an `id`, a `label` and **one** detector:
@@ -124,6 +157,7 @@ export const archetypes = [{
   langs: { en: 1 },          // language weights: es en fr de pt it
   devices: { mobile: 0.6, desktop: 0.4 },
   tech: [2, 4], patience: [2, 4],   // 1–5 ranges
+  account: "customer",       // optional: log these people in with this `auth` account ("none" = logged out)
   a11yOk: true,              // may receive an accessibility need
   arrival: ["a friend sent you the link"],         // the generator picks one of each list
   goals: ["find out whether it is free"],

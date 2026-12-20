@@ -44,8 +44,10 @@ Before touching files, run a short interview so the farm is built for *this* pro
 **C. Test accounts and keys**
 - Does the app have areas behind a login? If so, is there a **test account** (user, role) the agents may use, and does it need more than one role (visitor, customer, admin)?
 - Does the site need any key or token to work in the test environment (staging password, API key, invite code)? Does the user want the farm's own brain on their Claude login (default, no key) or on an API key (`FARM_BACKEND=anthropic-api`)?
-- Be honest about what the farm can do today: it has **no built-in login** and no way to inject cookies or credentials; agents type the fictitious `testData` (`emailDomain`, `password`) into forms and writes are simulated. So: for sign-up/login flows keep them simulated with `simulate` rules or a `guard.mjs`; for pages that need a real session, say that those areas will not be reached unless the user adds a staging bypass, and note it in the report's limitations. Do not invent a login feature or pretend areas were tested.
-- **Never ask the user to paste passwords, tokens or API keys into the chat, and never write them into `project.json`, `archetypes.mjs`, committed files or the report.** Ask them to export them as environment variables (`FARM_SITE_PASSWORD=…`) and reference them with `${VAR}` in `project.json`; check `agent-farm/runs/` and any `.env` are in `.gitignore`. If a secret has already been pasted, tell the user to rotate it.
+- The farm **can log agents in** (`auth` in `project.json`, see `docs/CONFIG.md`). Ask for: the login page path (or API endpoint), which roles to cover (one account per role: customer, admin…), whether some people should stay logged out (`anonymousShare`, recommend 0.2 so the public face is still tested), and any protection in front of the site (basic auth, a staging key → `httpCredentials` / `extraHTTPHeaders`). If the login uses SSO, 2FA or a captcha, the farm cannot type it: ask the user to log in once by hand with `npx playwright codegen --save-storage=<project>/<role>.state.json <url>` and use that file as the account's `storageState`.
+- Recommend **dedicated test accounts** in dev or staging, with no real data and the least privilege that still shows the screens to test. Everything the agents do after the login stays simulated (writes), so flows like "change password" or "buy" are not truly executed; say so.
+- Only the login itself writes to the real server. Run `check` to prove every account signs in before any pilot; it does not spend model tokens.
+- **Never ask the user to paste passwords, tokens or API keys into the chat, and never write them into `project.json`, `archetypes.mjs`, committed files or the report.** Ask them to export them as environment variables (`export FARM_PASS=…`) and reference them with `${FARM_PASS}` in `project.json`; check `agent-farm/runs/`, `*.state.json` and any `.env` are in `.gitignore`. If a secret has already been pasted, tell the user to rotate it.
 
 **D. How many agents, and how many at once**
 - Total number of agents to create (`--n`) and how many to run in parallel (`--concurrency`). If the user has no number, recommend: pilot of **4**, first full run of **10–15** agents with concurrency **3–4**, and only then scale up (50–100) once the pilot's projection is accepted.
@@ -60,6 +62,7 @@ Then **play the answers back in a few lines** (audience, URL and exposure, accou
 - Only test sites the user **owns or may test**: normally `localhost` / a dev server. The farm refuses non-local addresses unless the project sets `"ownershipConfirmed": true`; only set it if the user tells you the site is theirs.
 - Never point it at production data. If the site has a database, add a `preflight` check that the dev database is the one configured (see `docs/CONFIG.md`), and never print secrets.
 - Writes (sign-up, payments, email…) are **simulated by default**: keep it that way unless the user explicitly asks otherwise.
+- Logins use **test accounts only**, passed through environment variables; the session lives in memory and never in the report. Never use a real customer's or admin's account.
 - With the default brain, the text of every page the agents see goes to the model provider. Say so if the site might show real customer data.
 - Do not edit the user's site code unless they ask. The findings are hypotheses: verify serious ones on the site before proposing a fix.
 
@@ -76,13 +79,13 @@ Fill it in from the answers to the opening questions (section 1) and from **read
 - `name`, `baseUrl` (e.g. `http://localhost:3000`, check the dev server is running), `language` of the report (`en` or `es`).
 - `visitorIntro`: what a visitor knows on arrival, kept vague. `productContext`: what the product is and its declared audience.
 - Who visits: edit `archetypes.mjs` for this product (groups, ages, languages, devices, goals, worries, quirks). Include some people **outside** the target audience (`fit: "fuera"`) and a sceptic. The text lists are written in the project's language.
-- `groups` (readable group names), `a11y` counts (e.g. `{ "screenreader": 1, "keyboard": 1, "lowvision": 1, "motor": 1 }`), `milestones` for the funnel (pricing seen, sign-up opened, form submitted…), `simulate` rules for the forms the site really has, `hideSelectors` for dev overlays.
+- `auth` (accounts per role from question C, and `account` on archetypes that need a specific one), `groups` (readable group names), `a11y` counts (e.g. `{ "screenreader": 1, "keyboard": 1, "lowvision": 1, "motor": 1 }`), `milestones` for the funnel (pricing seen, sign-up opened, form submitted…), `simulate` rules for the forms the site really has, `hideSelectors` for dev overlays.
 - Start small: **10–15 people** total for a first run, or the number the user chose in question D (pilot first). Full reference: `$FARM_ROOT/docs/CONFIG.md`.
 
 ## 4. Check, preview, pilot
 
 ```bash
-node "$FARM_ROOT/bin/farm.mjs" check   ./agent-farm/<short-name>   # server up, brain available, preflight
+node "$FARM_ROOT/bin/farm.mjs" check   ./agent-farm/<short-name>   # server up, every test account signs in, brain available, preflight
 node "$FARM_ROOT/bin/farm.mjs" profiles ./agent-farm/<short-name>  # preview the personas (free)
 node "$FARM_ROOT/bin/farm.mjs" pilot   ./agent-farm/<short-name> --n 4 --concurrency 2   # real, small; prints a projection
 ```
@@ -104,4 +107,4 @@ A run can be resumed with the same `--run`, and stopped by creating a `STOP` fil
 
 ## 7. Hand the results back
 
-Open or send `informe.html`, and summarise for the user: the verdict, the P0/P1 priorities with their reach (how many people, which types), the quick wins, and what works. Then **verify the top findings in the real site** before suggesting code changes, and offer to fix them. Say plainly what the study cannot tell: the people are simulated, so it finds failures and confusion fast but does not measure real purchase intent or replace tests with real users.
+Open or send `informe.html`, and summarise for the user: the verdict, the P0/P1 priorities with their reach (how many people, which types), the quick wins, and what works. Then **verify the top findings in the real site** before suggesting code changes, and offer to fix them. Say which accounts/roles were covered and which areas were not reachable (no account for that role, expired session). Say plainly what the study cannot tell: the people are simulated, so it finds failures and confusion fast but does not measure real purchase intent or replace tests with real users.

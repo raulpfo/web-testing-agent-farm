@@ -6,6 +6,7 @@ import { askJson } from "./llm.mjs";
 import { installGuard } from "./guard.mjs";
 import { attachListeners, newBucket, observe, renderForAgent } from "./observe.mjs";
 import { getText } from "./i18n/index.mjs";
+import { baseOptions } from "./auth.mjs";
 
 const KEYS = ["Tab", "Shift+Tab", "Enter", "Space", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Escape", "Home", "End"];
 const KINDS = ["fallo", "confusion", "accesibilidad", "contenido", "confianza", "rendimiento", "movil", "positivo", "idea"];
@@ -27,8 +28,9 @@ const describe = (a, T) => {
   return D.other[t] ?? t;
 };
 
-async function makeContext(browser, a, project, outDir) {
-  const base = { locale: a.locale, timezoneId: a.timezone, colorScheme: a.colorScheme, reducedMotion: a.a11y?.reducedMotion ? "reduce" : "no-preference", ignoreHTTPSErrors: true };
+async function makeContext(browser, a, project, session) {
+  const site = baseOptions(project);
+  const base = { ...site, ...(session ? { storageState: session.storageState, extraHTTPHeaders: { ...site.extraHTTPHeaders, ...session.headers } } : {}), locale: a.locale, timezoneId: a.timezone, colorScheme: a.colorScheme, reducedMotion: a.a11y?.reducedMotion ? "reduce" : "no-preference", ignoreHTTPSErrors: true };
   let opts;
   if (a.device === "mobile" || a.device === "tablet") {
     opts = { ...devices[a.deviceName], ...base };
@@ -40,7 +42,7 @@ async function makeContext(browser, a, project, outDir) {
   return browser.newContext(opts);
 }
 
-export async function runAgent({ browser, agent: a, project, projectDir, runDir, maxSteps, model, budgetUsd = 0.25, log = () => {} }) {
+export async function runAgent({ browser, sessions = new Map(), agent: a, project, projectDir, runDir, maxSteps, model, budgetUsd = 0.25, log = () => {} }) {
   const T = getText(project.language);
   const A = T.agent;
   const SYSTEM = A.systemHead() + A.systemActions(KEYS, KINDS);
@@ -51,7 +53,7 @@ export async function runAgent({ browser, agent: a, project, projectDir, runDir,
   const usage = { calls: 0, input: 0, output: 0, cost: 0 };
   const t0 = Date.now();
   const result = { id: a.id, persona: a, status: "ok", steps: [], verdict: null, finalFindings: [], events, usage, startedAt: new Date().toISOString() };
-  const context = await makeContext(browser, a, project, dir);
+  const context = await makeContext(browser, a, project, a.account ? sessions.get(a.account) : null);
   context.setDefaultTimeout(8000);
   if (project.hideSelectors?.length) {
     // Hides elements that are not part of the site (e.g. the Next.js dev indicator) so they do not pollute screenshots or measurements.

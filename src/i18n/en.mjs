@@ -80,7 +80,9 @@ Reply ONLY with a JSON object, no text around it:
       ];
       if (a.a11y) lines.push(`Accessibility need — ${a.a11y.label}: ${a.a11y.note}`);
       if (mode === "keyboard") lines.push('In this session you can NOT click or type by reference: you only use the actions "tecla", "escribir" (types into the focused element), "bajar", "subir", "ir", "atras" and "terminar".');
-      lines.push(`If you decide to sign up or log in, use: email ${a.email} and password ${a.password} (fictitious data).`);
+      const acct = a.account ? project.auth?.accounts?.find((x) => x.id === a.account) : null;
+      if (acct) lines.push(`You are already signed in to the site with an existing account${acct.label ? ` (${acct.label})` : ""}: do not sign up or log in again. If you cannot do something that you expect to be able to do as a signed-in person, say so.`);
+      else lines.push(`If you decide to sign up or log in, use: email ${a.email} and password ${a.password} (fictitious data).`);
       return lines.join("\n");
     },
     historyEmpty: "(this is your first screen)",
