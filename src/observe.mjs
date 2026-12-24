@@ -75,7 +75,21 @@ export async function observe(page, { agent, bucket, runAxe, kinds, maxText = 26
       const cs = getComputedStyle(ae);
       focus = { desc: `${kindOf(ae)} «${nameOf(ae).slice(0, 60)}»`, ring: (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== "none" };
     }
+    // Look and feel, in numbers (the agents read text, not pixels): enough to judge consistency and density of the components.
+    const design = (() => {
+      const vis2 = [...document.querySelectorAll("body *")].filter(vis).slice(0, 700);
+      const inView = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; };
+      const fonts = new Set(), sizes = new Set();
+      for (const e of vis2) { if (!txt(e.textContent)) continue; const cs = getComputedStyle(e); fonts.add(cs.fontFamily.split(",")[0].replace(/["']/g, "").trim()); sizes.add(Math.round(parseFloat(cs.fontSize))); }
+      const looksButton = (e) => { const cs = getComputedStyle(e); return e.tagName === "BUTTON" || e.getAttribute("role") === "button" || (e.tagName === "INPUT" && /^(submit|button)$/.test(e.type)) || (e.tagName === "A" && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && parseFloat(cs.paddingLeft) >= 8); };
+      const btns = all.filter(looksButton);
+      const styles = new Set(btns.map((b) => { const cs = getComputedStyle(b); return [cs.backgroundColor, cs.color, cs.borderRadius, Math.round(parseFloat(cs.fontSize))].join("|"); }));
+      const above = vis2.filter(inView);
+      const words = txt(above.filter((e) => !e.children.length).map((e) => e.textContent).join(" ")).split(" ").filter(Boolean).length;
+      return { fonts: fonts.size, sizes: sizes.size, buttons: btns.length, buttonStyles: styles.size, ctasAbove: btns.filter(inView).length, fieldsAbove: fields.filter(inView).length, wordsAbove: words, imgs: [...document.images].filter(vis).length };
+    })();
     const facts = {
+      design,
       title: document.title, lang: document.documentElement.lang, h1: [...document.querySelectorAll("h1")].filter(vis).length,
       overflowX: document.documentElement.scrollWidth > innerWidth + 2, innerWidth, scrollY: Math.round(scrollY), scrollH: document.documentElement.scrollHeight, vh,
       imgsNoAlt: [...document.images].filter((i) => vis(i) && !i.hasAttribute("alt")).length,
@@ -110,6 +124,7 @@ export function renderForAgent(obs, agent, { loadMs, T, showMeasures = true }) {
   const lines = [];
   lines.push(`${S.url}: ${obs.url}`, `${S.tabTitle}: ${obs.facts.title || S.noTitle} · ${S.declaredLang}: ${obs.facts.lang || S.none} · ${S.loadedIn((loadMs / 1000).toFixed(1))}`);
   lines.push(S.window(obs.facts.innerWidth, obs.facts.scrollY, Math.max(0, obs.facts.scrollH - obs.facts.vh)));
+  if (obs.facts.design && S.look) lines.push(S.look(obs.facts.design));
   if (mode === "screenreader") {
     lines.push("", S.reader, obs.aria || S.empty);
   } else {

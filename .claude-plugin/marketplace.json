@@ -7,7 +7,7 @@
     {
       "name": "web-testing-agent-farm",
       "description": "Test your website in development with a farm of simulated people that browse it with Playwright and produce a prioritised UX, accessibility and trust report.",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": "./",
       "category": "testing",
       "tags": ["testing", "ux", "accessibility", "playwright", "personas"]

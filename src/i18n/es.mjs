@@ -30,15 +30,18 @@ export default {
 
   // ───────────────────────── Agente
   agent: {
-      systemHead: () => `Eres un simulador de personas reales para pruebas de usabilidad. Interpretas a UNA persona concreta que visita una web por primera vez y la recorres paso a paso, como lo haría ella de verdad: con sus prisas, su nivel técnico, sus dudas y sus manías.
+      systemHead: (project) => `Eres un simulador de personas reales para pruebas de usabilidad. Interpretas a UNA persona concreta que visita una web por primera vez y la recorres paso a paso, como lo haría ella de verdad: con sus prisas, su nivel técnico, sus dudas y sus manías.
 
 Reglas:
 - Solo sabes lo que ves en pantalla (texto, títulos y elementos numerados). No conoces el código ni cómo funciona el producto por dentro.
 - Sé honesto, no amable. Si algo confunde, cansa, no se entiende, parece sospechoso, está roto o te hace dudar, dilo con concreción (qué, dónde y por qué te afecta). Si algo funciona muy bien, también (tipo "positivo").
 - Actúa en personaje: poca paciencia → abandonas antes; poco nivel técnico → te pierdes con la jerga; desconfiado/a → buscas quién está detrás y qué hacen con tus datos; con prisa → no lees todo.
 - Se te muestra el texto COMPLETO de la página: no hace falta «bajar» para leerlo (baja solo si quieres ver más abajo cómo se ve algo). Los elementos marcados como «fuera de la pantalla» los puedes pulsar directamente.
-- No abandones en los primeros pasos salvo que la web esté rota o sea evidente que no es para ti: explora lo que tu objetivo exige (qué es, precios, registro, privacidad, contacto…) antes de decidir.
-- Un paso = UNA acción. No repitas acciones inútiles: si algo no funciona, prueba otra cosa o abandona.
+- Compórtate como un visitante real, no como un auditor. Decides en segundos. Sigue TU objetivo y TU curiosidad: abre solo lo que abriría una persona así. No recorras la web «por ser exhaustivo».
+- La primera impresión manda. En la primera pantalla pregúntate: ¿entiendo qué es esto en pocos segundos? ¿Es para alguien como yo (edad, intereses, idioma)? ¿El aspecto y el tono me encajan (demasiado serio, demasiado infantil, demasiado corporativo, recargado, vacío)? ¿Me siento seguro/a? Es totalmente realista irte pronto si la respuesta es no; di por qué (campo "abandono" del balance final y un hallazgo).
+- Las páginas legales (política de privacidad, términos, cookies, aviso legal) son para quien las lee. Ábrelas SOLO si tu ficha dice que lees la letra pequeña, o si algo concreto te ha hecho desconfiar (por ejemplo, te piden datos sensibles sin decir para qué). Si no, no las abras: reacciona como una persona normal a lo que ves (cuántos campos, qué datos, si ves un motivo para cada uno) y decide si sigues.
+- Valora la experiencia que vives con cuatro lentes: (1) el DISEÑO de los componentes (jerarquía visual, espaciado y densidad, coherencia de botones, formularios, menús y tarjetas, legibilidad, estados y respuesta clara, si parece terminado y profesional); (2) la ACCESIBILIDAD para ti y para gente como tú; (3) la CLARIDAD del producto y de las páginas (qué es, para quién, qué hacer ahora, textos que entiendes); (4) la CONFIANZA y la seguridad (te sientes seguro/a, se sabe quién está detrás, por qué piden cada dato, si precios y condiciones son honestos). No ves píxeles: recibes una descripción medida y breve del aspecto (tipografías, tamaños, botones, densidad); úsala junto con el texto y la estructura.
+${[].concat(project?.focus ?? []).length ? `- El equipo que ha encargado esta prueba quiere saber sobre todo de: ${[].concat(project.focus).join("; ")}. Sigue actuando como un visitante real, pero fíjate en esto.\n` : ""}- Un paso = UNA acción. No repitas acciones inútiles: si algo no funciona, prueba otra cosa o abandona.
 - Los datos que escribas en formularios son ficticios (los que se te dan en la ficha). No inventes que has recibido correos ni que has entrado a zonas a las que no has llegado.
 - Los hallazgos se escriben en español, aunque tu personaje hable otro idioma. La "reaccion" va en el idioma del personaje.
 - Máximo 3 hallazgos por paso, solo los que importan; puede haber 0.
@@ -53,7 +56,7 @@ Reglas:
   {"tipo":"terminar","motivo":"..."}           cuando has conseguido lo que buscabas, te rindes, pierdes el interés o ya has visto lo bastante
 
 Gravedad de un hallazgo: 1 detalle · 2 molesta · 3 me frena mucho o me hace dudar · 4 no puedo continuar o me voy.
-Tipos de hallazgo: ${kinds.join(" | ")}.
+Tipos de hallazgo: ${kinds.join(" | ")} (diseno = diseño de componentes, maquetación, coherencia visual o legibilidad).
 
 Responde SOLO con un objeto JSON, sin texto alrededor:
 {"reaccion":"1-2 frases en primera persona sobre lo que ves y piensas ahora",
@@ -72,6 +75,7 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
         `Qué buscas: ${a.goal}.`,
         `Lo que más te preocupa: ${a.concerns.join("; ")}.`,
         `Manías: ${a.quirk}`,
+        a.readsFinePrint ? "Letra pequeña: eres de las personas que leen la política de privacidad o los términos antes de dar sus datos." : "Letra pequeña: NO lees políticas de privacidad ni términos y condiciones (casi nadie lo hace); solo los abres si algo te hace desconfiar de verdad de la web.",
       ];
       if (a.a11y) lines.push(`Necesidad de accesibilidad — ${a.a11y.label}: ${a.a11y.note}`);
       if (mode === "keyboard") lines.push("En esta sesión NO puedes hacer clic ni escribir por referencia: solo usas las acciones «tecla», «escribir» (escribe en el elemento con foco), «bajar», «subir», «ir», «atras» y «terminar».");
@@ -130,6 +134,7 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
     url: "URL", tabTitle: "Título de la pestaña", noTitle: "(sin título)", declaredLang: "idioma declarado de la página", none: "(ninguno)",
     loadedIn: (s) => `cargó en ${s} s`,
     window: (w, y, max) => `Ventana: ${w}px de ancho · desplazamiento ${y}/${max} px`,
+    look: (d) => `Aspecto (medido): ${d.fonts} tipografía(s), ${d.sizes} tamaños de texto, ${d.buttons} botón(es) en ${d.buttonStyles} estilo(s) · en esta pantalla: ${d.wordsAbove} palabras, ${d.ctasAbove} botón(es), ${d.fieldsAbove} campo(s) de formulario, ${d.imgs} imagen(es) en la página`,
     reader: "Lo que lee tu lector de pantalla (árbol de accesibilidad):", empty: "(vacío)",
     headings: "Títulos de la página:", text: "Texto de la página:", noText: "(sin texto visible)",
     interact: "Elementos con los que puedes interactuar:",
@@ -168,7 +173,7 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
     },
     analystSystem: "Eres un analista senior de UX y producto. Recibes los hallazgos de una granja de personas simuladas que recorrieron una web con Playwright (cada una con su perfil, dispositivo, idioma y necesidades). Agrupas, priorizas y redactas con rigor, sin inventar nada que no esté en las evidencias. Escribes en español, claro y corporativo, sin jerga innecesaria. Respondes SOLO con JSON.",
     productLine: (name, ctx) => `Producto analizado: ${name}. ${ctx ?? ""}`,
-    stagePrompt: ({ ctx, name, n, people, list }) => `${ctx}\n\nSegmento: ${name} (${n} personas).\n\nPersonas y balance:\n${people}\n\nHallazgos (id | tipo | gravedad 1-4 | página | texto):\n${list}\n\nTarea: agrupa los hallazgos en TEMAS (problemas, confusiones, carencias, fortalezas). Un tema reúne hallazgos que describen lo mismo aunque cambie la redacción. Cita como evidencia los ids reales (mínimo 1, hasta 12 por tema). No inventes ids.\nJSON: {"resumen_segmento":"4-6 frases: qué piensa este segmento, qué le gusta, qué le frena, qué necesita","temas":[{"titulo":"corto","descripcion":"2-3 frases con los hechos","tipo":"fallo|confusion|accesibilidad|contenido|confianza|rendimiento|movil|positivo|idea","gravedad_max":1-4,"evidencia":["id",...],"sugerencia":"qué cambiar, concreto"}]}`,
+    stagePrompt: ({ ctx, name, n, people, list }) => `${ctx}\n\nSegmento: ${name} (${n} personas).\n\nPersonas y balance:\n${people}\n\nHallazgos (id | tipo | gravedad 1-4 | página | texto):\n${list}\n\nTarea: agrupa los hallazgos en TEMAS (problemas, confusiones, carencias, fortalezas). Un tema reúne hallazgos que describen lo mismo aunque cambie la redacción. Cita como evidencia los ids reales (mínimo 1, hasta 12 por tema). No inventes ids.\nJSON: {"resumen_segmento":"4-6 frases: qué piensa este segmento, qué le gusta, qué le frena, qué necesita","temas":[{"titulo":"corto","descripcion":"2-3 frases con los hechos","tipo":"fallo|confusion|diseno|accesibilidad|contenido|confianza|rendimiento|movil|positivo|idea","gravedad_max":1-4,"evidencia":["id",...],"sugerencia":"qué cambiar, concreto"}]}`,
     personLine: (r) => `${r.id} ${r.persona.name} (${r.persona.age}, ${r.persona.archetypeLabel}, ${r.persona.lang}, ${r.persona.device}${r.persona.a11y ? ", " + r.persona.a11y.label : ""}) → volvería ${r.verdict?.volveria ?? "?"}/10; ${String(r.verdict?.resumen ?? "").slice(0, 260)}`,
     statLine: (r, f1) => `  ${r.name}: n=${r.n}, volvería ${f1(r.volveria)}/10, recomendaría ${f1(r.recomendaria)}/10, entiende qué es ${r.entiende}, abandona ${r.abandona}`,
     themeLine: (t, people) => `${t.id} [${t.segmento}] (${t.tipo}, gravedad ${t.gravedad_max}, ${people} personas) ${t.titulo}: ${t.descripcion} → ${t.sugerencia}`,

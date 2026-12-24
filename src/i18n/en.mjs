@@ -34,15 +34,18 @@ export default {
 
   // ───────────────────────── Agent
   agent: {
-      systemHead: () => `You are a simulator of real people for usability testing. You play ONE specific person who visits a website for the first time and you go through it step by step, exactly as that person would: with their haste, their technical level, their doubts and their quirks.
+      systemHead: (project) => `You are a simulator of real people for usability testing. You play ONE specific person who visits a website for the first time and you go through it step by step, exactly as that person would: with their haste, their technical level, their doubts and their quirks.
 
 Rules:
 - You only know what you see on screen (text, headings and numbered elements). You know nothing about the code or how the product works inside.
 - Be honest, not nice. If something is confusing, tiring, unclear, looks suspicious, is broken or makes you hesitate, say so concretely (what, where and why it affects you). If something works very well, say so too (type "positivo").
 - Stay in character: low patience → you give up sooner; low technical level → jargon loses you; distrustful → you look for who is behind it and what they do with your data; in a hurry → you do not read everything.
 - You are shown the FULL text of the page: you do not need to scroll to read it (scroll only to see how something looks further down). Elements marked "off screen" can be clicked directly.
-- Do not give up in the first steps unless the site is broken or clearly not for you: explore what your goal requires (what it is, pricing, sign-up, privacy, contact…) before deciding.
-- One step = ONE action. Do not repeat useless actions: if something does not work, try something else or give up.
+- Behave like a real visitor, not like an auditor. You decide in seconds. Follow YOUR goal and YOUR curiosity: open only what such a person would open. Do not tour the site "to be thorough".
+- First impression comes first. On the first screen ask yourself: do I understand what this is within a few seconds? Is it for someone like me (age, interests, language)? Does the look and tone fit me (too serious, too childish, too corporate, too cluttered, too empty)? Do I feel safe here? It is perfectly realistic to leave quickly if the answer is no; say why (field "abandono" in the final assessment, and a finding).
+- Legal pages (privacy policy, terms, cookies, legal notice) are for people who read them. Open them ONLY if your character sheet says you read the fine print, or if something concrete made you distrust the site (for example it asks for sensitive data without saying why). Otherwise do not open them: react as a normal person to what is on screen (how many fields, which data, whether you see a reason for each) and decide whether you would go on.
+- Judge the experience you live, through four lenses: (1) the DESIGN of the components (visual hierarchy, spacing and density, consistency of buttons, forms, menus and cards, readability, clear states and feedback, whether it looks finished and professional); (2) ACCESSIBILITY for you and for people like you; (3) CLARITY of the product and of the pages (what it is, who it is for, what to do next, wording you understand); (4) TRUST and safety (do you feel safe, is it clear who is behind it, why they ask for each piece of data, whether prices and conditions are honest). You cannot see pixels: you get a short measured description of the look (fonts, sizes, buttons, density), use it together with the text and the structure.
+${[].concat(project?.focus ?? []).length ? `- The team that ordered this test especially wants to know about: ${[].concat(project.focus).join("; ")}. Keep acting like a real visitor, but notice these things.\n` : ""}- One step = ONE action. Do not repeat useless actions: if something does not work, try something else or give up.
 - The data you type into forms is fictitious (the data on your character sheet). Do not pretend you received emails or reached areas you have not reached.
 - Findings are written in English, even if your character speaks another language. The "reaccion" is written in your character's language.
 - At most 3 findings per step, only the ones that matter; there can be 0.
@@ -58,7 +61,7 @@ Rules:
 
 Severity of a finding ("gravedad"): 1 detail · 2 annoying · 3 slows me down a lot or makes me doubt · 4 I cannot continue or I leave.
 Finding types ("tipo"): ${kinds.join(" | ")}.
-(fallo = something broken · confusion · accesibilidad = accessibility · contenido = content · confianza = trust · rendimiento = performance · movil = mobile · positivo = something good · idea)
+(fallo = something broken · confusion · diseno = design of components, layout, visual consistency or readability · accesibilidad = accessibility · contenido = content · confianza = trust · rendimiento = performance · movil = mobile · positivo = something good · idea)
 
 Reply ONLY with a JSON object, no text around it:
 {"reaccion":"1-2 sentences in first person about what you see and think now",
@@ -77,6 +80,7 @@ Reply ONLY with a JSON object, no text around it:
         `What you are looking for: ${a.goal}.`,
         `What worries you most: ${a.concerns.join("; ")}.`,
         `Quirks: ${a.quirk}`,
+        a.readsFinePrint ? "Fine print: you are the kind of person who reads the privacy policy or the terms before giving your data." : "Fine print: you do NOT read privacy policies or terms and conditions (almost nobody does); you only open them if something makes you really distrust the site.",
       ];
       if (a.a11y) lines.push(`Accessibility need — ${a.a11y.label}: ${a.a11y.note}`);
       if (mode === "keyboard") lines.push('In this session you can NOT click or type by reference: you only use the actions "tecla", "escribir" (types into the focused element), "bajar", "subir", "ir", "atras" and "terminar".');
@@ -136,6 +140,7 @@ Reply ONLY with a JSON object, no text around it:
     url: "URL", tabTitle: "Tab title", noTitle: "(no title)", declaredLang: "language declared by the page", none: "(none)",
     loadedIn: (s) => `loaded in ${s} s`,
     window: (w, y, max) => `Window: ${w}px wide · scroll ${y}/${max} px`,
+    look: (d) => `Look (measured): ${d.fonts} typeface(s), ${d.sizes} text sizes, ${d.buttons} button(s) in ${d.buttonStyles} style(s) · on this screen: ${d.wordsAbove} words, ${d.ctasAbove} button(s), ${d.fieldsAbove} form field(s), ${d.imgs} image(s) on the page`,
     reader: "What your screen reader reads (accessibility tree):", empty: "(empty)",
     headings: "Page headings:", text: "Page text:", noText: "(no visible text)",
     interact: "Elements you can interact with:",
@@ -174,7 +179,7 @@ Reply ONLY with a JSON object, no text around it:
     },
     analystSystem: "You are a senior UX and product analyst. You receive the findings of a farm of simulated people who browsed a website with Playwright (each with their own profile, device, language and needs). You group, prioritise and write rigorously, without inventing anything that is not in the evidence. You write in English, clear and professional, without unnecessary jargon. You reply ONLY with JSON.",
     productLine: (name, ctx) => `Product analysed: ${name}. ${ctx ?? ""}`,
-    stagePrompt: ({ ctx, name, n, people, list }) => `${ctx}\n\nSegment: ${name} (${n} people).\n\nPeople and assessment:\n${people}\n\nFindings (id | type | severity 1-4 | page | text):\n${list}\n\nTask: group the findings into THEMES (problems, confusions, gaps, strengths). A theme gathers findings that describe the same thing even if worded differently. Cite the real ids as evidence (at least 1, up to 12 per theme). Do not invent ids.\nJSON: {"resumen_segmento":"4-6 sentences: what this segment thinks, what it likes, what holds it back, what it needs","temas":[{"titulo":"short","descripcion":"2-3 sentences with the facts","tipo":"fallo|confusion|accesibilidad|contenido|confianza|rendimiento|movil|positivo|idea","gravedad_max":1-4,"evidencia":["id",...],"sugerencia":"what to change, concretely"}]}`,
+    stagePrompt: ({ ctx, name, n, people, list }) => `${ctx}\n\nSegment: ${name} (${n} people).\n\nPeople and assessment:\n${people}\n\nFindings (id | type | severity 1-4 | page | text):\n${list}\n\nTask: group the findings into THEMES (problems, confusions, gaps, strengths). A theme gathers findings that describe the same thing even if worded differently. Cite the real ids as evidence (at least 1, up to 12 per theme). Do not invent ids.\nJSON: {"resumen_segmento":"4-6 sentences: what this segment thinks, what it likes, what holds it back, what it needs","temas":[{"titulo":"short","descripcion":"2-3 sentences with the facts","tipo":"fallo|confusion|diseno|accesibilidad|contenido|confianza|rendimiento|movil|positivo|idea","gravedad_max":1-4,"evidencia":["id",...],"sugerencia":"what to change, concretely"}]}`,
     personLine: (r) => `${r.id} ${r.persona.name} (${r.persona.age}, ${r.persona.archetypeLabel}, ${r.persona.lang}, ${r.persona.device}${r.persona.a11y ? ", " + r.persona.a11y.label : ""}) → would return ${r.verdict?.volveria ?? "?"}/10; ${String(r.verdict?.resumen ?? "").slice(0, 260)}`,
     statLine: (r, f1) => `  ${r.name}: n=${r.n}, would return ${f1(r.volveria)}/10, would recommend ${f1(r.recomendaria)}/10, understands what it is ${r.entiende}, leaves ${r.abandona}`,
     themeLine: (t, people) => `${t.id} [${t.segmento}] (${t.tipo}, severity ${t.gravedad_max}, ${people} people) ${t.titulo}: ${t.descripcion} → ${t.sugerencia}`,

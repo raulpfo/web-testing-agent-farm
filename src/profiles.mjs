@@ -55,6 +55,7 @@ const slug = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().rep
 export function generateProfiles({ archetypes, a11yProfiles = [], seed = 20261220, testData = {} }) {
   const emailDomain = testData.emailDomain ?? "example.com", password = testData.password ?? "Test-Password-2026!";
   const r = rng(seed);
+  const rh = rng((seed ^ 0x9e3779b1) >>> 0); // separate stream for habits, so adding traits never reshuffles the people of an existing seed
   const used = new Set();
   const people = [];
 
@@ -77,6 +78,9 @@ export function generateProfiles({ archetypes, a11yProfiles = [], seed = 2026122
         tech: between(r, a.tech), patience: between(r, a.patience),
         arrival: pick(r, a.arrival), goal: pick(r, a.goals), concerns: sample(r, a.concerns, 3),
         background: pick(r, a.background), quirk: pick(r, a.quirk),
+        // Most people never open the privacy policy or terms: only some do (sceptics, careful or technical profiles). Archetypes can set
+        // `finePrint` (0-1, chance that this person reads the legal pages); the default depends on the technical level.
+        readsFinePrint: rh() < (a.finePrint ?? (a.tech?.[1] >= 4 ? 0.25 : 0.05)),
         colorScheme: age < 30 && r() < 0.4 ? "dark" : "light",
         network: mobile && r() < 0.15 ? "slow3g" : "normal",
         a11y: null,
