@@ -9,7 +9,7 @@ import { getText } from "./i18n/index.mjs";
 import { baseOptions } from "./auth.mjs";
 
 const KEYS = ["Tab", "Shift+Tab", "Enter", "Space", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Escape", "Home", "End"];
-const KINDS = ["fallo", "confusion", "accesibilidad", "contenido", "confianza", "rendimiento", "movil", "positivo", "idea"];
+const KINDS = ["fallo", "confusion", "diseno", "accesibilidad", "contenido", "confianza", "rendimiento", "movil", "positivo", "idea"];
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 function normFindings(arr) {
@@ -45,8 +45,8 @@ async function makeContext(browser, a, project, session) {
 export async function runAgent({ browser, sessions = new Map(), agent: a, project, projectDir, runDir, maxSteps, model, budgetUsd = 0.25, log = () => {} }) {
   const T = getText(project.language);
   const A = T.agent;
-  const SYSTEM = A.systemHead() + A.systemActions(KEYS, KINDS);
-  const DEBRIEF_SYSTEM = A.systemHead() + A.systemDebriefTail;
+  const SYSTEM = A.systemHead(project) + A.systemActions(KEYS, KINDS);
+  const DEBRIEF_SYSTEM = A.systemHead(project) + A.systemDebriefTail;
   const dir = path.join(runDir, "agents", a.id);
   fs.mkdirSync(path.join(dir, "shots"), { recursive: true });
   const events = [];

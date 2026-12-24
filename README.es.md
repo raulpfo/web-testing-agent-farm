@@ -50,6 +50,8 @@ Después, en el proyecto de tu web: *«usa la skill web-testing-agent-farm para 
 
 Tus proyectos y los resultados quedan en tu propio repositorio (`./agent-farm/`), nunca dentro de la carpeta del plugin, así que actualizar el plugin no los borra. La primera vez hace un `npm install` y la descarga de Chromium.
 
+**Actualizar:** el plugin solo cambia cuando cambia su versión. Si la skill no te hace las preguntas iniciales, probablemente tienes una copia antigua: ejecuta `/plugin marketplace update web-testing-agent-farm` y luego `/plugin update web-testing-agent-farm@web-testing-agent-farm`, y reinicia Claude Code.
+
 ## Probar tu propia web
 
 ```bash

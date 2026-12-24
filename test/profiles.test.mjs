@@ -35,3 +35,22 @@ test("pilot sample covers different groups and respects n", async () => {
   assert.equal(s.length, 5);
   assert.ok(new Set(s.map((p) => p.group)).size >= 3);
 });
+
+test("only a minority reads the fine print, and the prompt tells each person which kind they are", async () => {
+  const { project, archetypes, a11yProfiles } = await loadProject(root, "demo");
+  const people = generateProfiles({ archetypes, a11yProfiles, seed: 1, testData: project.testData });
+  const readers = people.filter((p) => p.readsFinePrint);
+  assert.ok(readers.length < people.length / 2, "most people do not read privacy policies");
+  const skeptics = people.filter((p) => p.archetype === "skeptic");
+  assert.ok(skeptics.filter((p) => p.readsFinePrint).length >= skeptics.length / 2, "sceptics usually do");
+  for (const lang of ["en", "es"]) {
+    const T = (await import(`../src/i18n/${lang}.mjs`)).default;
+    const card = (p) => T.agent.personaCard(p, project);
+    assert.match(card(readers[0] ?? skeptics[0]), lang === "en" ? /reads the privacy policy|are the kind of person who reads/i : /leen la política/);
+    const non = people.find((p) => !p.readsFinePrint);
+    assert.match(card(non), lang === "en" ? /do NOT read privacy policies/ : /NO lees políticas/);
+    const head = T.agent.systemHead({ ...project, focus: ["forms look consistent"] });
+    assert.match(head, /forms look consistent/);
+    assert.doesNotMatch(head, /privacy, contact…\) before deciding|privacidad, contacto…\) antes de decidir/);
+  }
+});

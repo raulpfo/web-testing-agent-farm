@@ -1,6 +1,6 @@
 {
   "name": "web-testing-agent-farm",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A farm of simulated people that browse any website with Playwright and produce a joint UX, accessibility and trust analysis.",
   "type": "module",
   "bin": {

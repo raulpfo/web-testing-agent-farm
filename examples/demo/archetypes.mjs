@@ -5,6 +5,8 @@
 //                     show whether people OUTSIDE your target feel excluded or confused. (Wire-format values, kept stable.)
 //   count             how many people of this kind. The total of all counts is the size of the farm.
 //   age [min,max], langs {lang: weight}, devices {desktop|mobile: weight}, tech [1-5], patience [1-5]
+//   finePrint         (optional, 0-1) chance that this person reads the privacy policy / terms. Default: 0.25 if tech can reach 4-5,
+//                     else 0.05. Most people never open them, so keep it low except for sceptics, lawyers, journalists…
 //   a11yOk            may this person receive an accessibility need in the cross-cutting assignment?
 //   arrival, goals, concerns, background, quirk   lists the generator samples from (written in the project's language).
 //
@@ -31,7 +33,7 @@ export const archetypes = [
   },
   {
     id: "skeptic", group: "skeptics", label: "Privacy-minded skeptic", fit: "secundario", count: 4, age: [30, 60],
-    langs: { en: 1 }, devices: { desktop: 0.8, mobile: 0.2 }, tech: [4, 5], patience: [3, 5], a11yOk: true,
+    langs: { en: 1 }, devices: { desktop: 0.8, mobile: 0.2 }, tech: [4, 5], patience: [3, 5], finePrint: 0.9, a11yOk: true,
     arrival: ["you are comparing recipe apps"],
     goals: ["find out who is behind the product and what happens with your data"],
     concerns: ["marketing language", "missing privacy policy", "no company information", "hidden costs"],

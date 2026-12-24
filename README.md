@@ -50,6 +50,8 @@ Then, in your web project: *"use the web-testing-agent-farm skill to test http:/
 
 Your projects and run results live in your own repo (`./agent-farm/`), never inside the plugin folder, so updating the plugin never deletes them. The first run does a one-time `npm install` and Chromium download.
 
+**Updating:** the plugin only changes when its version changes. If the skill seems not to ask its opening questions, you probably have an old copy: run `/plugin marketplace update web-testing-agent-farm` and then `/plugin update web-testing-agent-farm@web-testing-agent-farm`, and restart Claude Code.
+
 ## Test your own site
 
 ```bash

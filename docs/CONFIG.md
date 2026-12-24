@@ -31,6 +31,7 @@ Any string may use `${VAR}` or `${VAR:-default}`, replaced from the environment 
 | `mainLanguage` | most common persona language | Persona language that is *not* reported as "other language". |
 | `urlLanguages` | `["es","en","fr","de","pt","it"]` | Language prefixes your URLs use (`/es/…`), for the "landing language" measurement and the `urlChangedLang` milestone. |
 | `visitorIntro` | – | What a person knows when they arrive ("You heard about X, a site that…"). Keep it vague: they should discover the rest. |
+| `focus` | – | What the team most wants learned (string or list), e.g. `["is the design of the forms consistent", "do teenagers feel the site is for them"]`. Added to every agent's instructions; they still behave like real visitors. |
 | `productContext` | – | Facts for the analyst: what the product is and its declared target audience. |
 | `groups` | group id | Readable names of the groups in your archetypes: `{ "cooks": "Home cooks" }`, or per language `{ "cooks": { "en": "Home cooks", "es": "Cocineros" } }`. |
 | `a11y` | none | How many people get each accessibility need: `{ "screenreader": 2, "keyboard": 2, "lowvision": 1, "lowvision400": 1, "motor": 1, "dyslexia": 1, "cognitive": 1, "vestibular": 1 }`. They are spread across groups, only among archetypes with `a11yOk: true`. |
@@ -158,6 +159,7 @@ export const archetypes = [{
   devices: { mobile: 0.6, desktop: 0.4 },
   tech: [2, 4], patience: [2, 4],   // 1–5 ranges
   account: "customer",       // optional: log these people in with this `auth` account ("none" = logged out)
+  finePrint: 0.1,            // optional, 0-1: chance that this person reads the privacy policy / terms (default 0.25 if tech reaches 4-5, else 0.05)
   a11yOk: true,              // may receive an accessibility need
   arrival: ["a friend sent you the link"],         // the generator picks one of each list
   goals: ["find out whether it is free"],
