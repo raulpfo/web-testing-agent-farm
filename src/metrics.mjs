@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadResults } from "./runner.mjs";
 import { getText } from "./i18n/index.mjs";
+import { WINDOWS } from "./plan.mjs";
 
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const sum = (list, f) => list.reduce((s, x) => s + (f(x) || 0), 0);
@@ -19,10 +20,10 @@ const allFindings = (r) => [...(r.steps ?? []).flatMap((s) => s.findings ?? []),
 const severe = (r) => allFindings(r).filter((f) => isProblem(f) && f.gravedad >= 3).length;
 
 /** Adds what a process spent to the run's usage.json. `totals` comes from src/llm.mjs. */
-export function recordUsage(runDir, { phase, backend = process.env.FARM_BACKEND || "claude-cli", model, seconds, concurrency, agents, totals }) {
+export function recordUsage(runDir, { phase, backend = process.env.FARM_BACKEND || "claude-cli", model, seconds, concurrency, agents, totals, plan }) {
   const file = path.join(runDir, "usage.json");
   const list = readJson(file) ?? [];
-  list.push({ phase, at: new Date().toISOString(), backend, model, seconds: Math.round(seconds), concurrency, agents, calls: totals.calls, input: totals.inputTokens + totals.cacheRead + totals.cacheWrite, output: totals.outputTokens, costUsd: totals.costUsd, errors: totals.errors });
+  list.push({ phase, at: new Date().toISOString(), backend, model, seconds: Math.round(seconds), concurrency, agents, calls: totals.calls, input: totals.inputTokens + totals.cacheRead + totals.cacheWrite, output: totals.outputTokens, costUsd: totals.costUsd, errors: totals.errors, ...(plan ? { plan } : {}) });
   fs.writeFileSync(file, JSON.stringify(list, null, 1));
 }
 
@@ -39,6 +40,8 @@ export function summarizeRun(runDir) {
   // usage.json also counts failed answers; the agents' own files survive a run that was killed. The larger one is the truth.
   const agentsCost = Math.max(sum(results, (r) => r.usage?.cost), sum(agents, (u) => u.costUsd), old?.llm?.costUsd ?? 0);
   const reportCost = reports.length ? sum(reports, (u) => u.costUsd) : oldReport?.costUsd ?? null;
+  // % of the Claude plan: only if every part of the run was measured, otherwise the sum would look smaller than it was.
+  const plan = Object.fromEntries(WINDOWS.map((w) => [w, usage?.length && usage.every((u) => u.plan?.[w]) ? { used: sum(usage, (u) => u.plan[w].used), err: sum(usage, (u) => u.plan[w].err) } : null]));
   const findings = results.flatMap(allFindings).filter(isProblem);
   const busy = sum(results, (r) => r.durationMs), thinking = results.every((r) => Number.isFinite(r.usage?.llmMs)) ? sum(results, (r) => r.usage.llmMs) : null;
   const verdicts = results.filter((r) => r.verdict);
@@ -51,7 +54,7 @@ export function summarizeRun(runDir) {
     secondsPerAgent: busy / n / 1000, stepsPerAgent: sum(results, (r) => r.steps?.length) / n,
     thinkingShare: thinking === null || !busy ? null : thinking / busy,
     calls: sum(results, (r) => r.usage?.calls), tokens: sum(results, (r) => (r.usage?.input ?? 0) + (r.usage?.output ?? 0)),
-    agentsCost, reportCost, totalCost: agentsCost + (reportCost ?? 0),
+    agentsCost, reportCost, totalCost: agentsCost + (reportCost ?? 0), plan,
     findings: findings.length, severe: findings.filter((f) => f.gravedad >= 3).length,
     volveria: avg(scores(results, "volveria")), recomendaria: avg(scores(results, "recomendaria")),
     entiende: verdicts.length ? verdicts.filter((r) => r.verdict.entendio_que_es === "si").length / verdicts.length : null,
@@ -126,8 +129,9 @@ const formats = (lang) => {
 export function renderHistory(name, runs, lang) {
   const { M, num, pct } = formats(lang), H = M.history;
   if (!runs.length) return H.empty;
+  const used = (p) => (!p ? "–" : p.used > p.err ? `${num(p.used)} %` : `< ${num(p.used + p.err)} %`);
   const real = runs.filter((r) => r.backend !== "mock");
-  const rows = runs.map((r) => [r.run + (r.backend === "mock" ? ` (${H.mock})` : ""), r.date?.slice(0, 10) ?? "–", `${r.ok}/${r.agents}`, num(r.minutes), num(r.secondsPerAgent, 0), pct(r.thinkingShare), num(r.agentsCost, 2), num(r.reportCost, 2), num(r.totalCost, 2), r.findings, r.severe, num(r.volveria), num(r.recomendaria), pct(r.entiende), pct(r.abandona)]);
+  const rows = runs.map((r) => [r.run + (r.backend === "mock" ? ` (${H.mock})` : ""), r.date?.slice(0, 10) ?? "–", `${r.ok}/${r.agents}`, num(r.minutes), num(r.secondsPerAgent, 0), pct(r.thinkingShare), num(r.agentsCost, 2), num(r.reportCost, 2), num(r.totalCost, 2), used(r.plan.five_hour), used(r.plan.seven_day), r.findings, r.severe, num(r.volveria), num(r.recomendaria), pct(r.entiende), pct(r.abandona)]);
   const L = [`# ${H.title(name)}`, "", table(H.cols, rows), ""];
   if (real.length) {
     const total = sum(real, (r) => r.totalCost), withReport = real.filter((r) => r.reportCost !== null);

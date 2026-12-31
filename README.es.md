@@ -139,7 +139,7 @@ El informe cuesta mucho más por llamada porque envía todos los hallazgos a un 
 
 ### Quién paga: tu suscripción o tu clave de API
 
-- **Backend `claude-cli` (por defecto):** usa la sesión de Claude Code que ya tienes en tu máquina. Cada llamada informa de un coste en dólares *equivalente*. Si inicias sesión con una suscripción no se factura por token, pero **cuenta contra tus límites de uso** (100 agentes son muchas llamadas: usa un piloto para verlo). Si inicias sesión con una clave de API, se factura a esa clave.
+- **Backend `claude-cli` (por defecto):** usa la sesión de Claude Code que ya tienes en tu máquina. Cada llamada informa de un coste en dólares *equivalente*. Si inicias sesión con una suscripción no se factura por token, pero **cuenta contra tus límites de uso** (100 agentes son muchas llamadas). `check`, `pilot` y `run` también muestran **qué % de tus límites de 5 horas y semanal** llevas usado y cuánto añadiría la granja; el piloto lo mide con tu propio plan. Hace falta un Claude Code reciente. Si inicias sesión con una clave de API, se factura a esa clave.
 - **Backend `anthropic-api`:** se factura a tu clave de API. Debes indicar un precio por modelo para que los presupuestos funcionen; la granja nunca da precios por supuestos porque cambian (consulta <https://www.anthropic.com/pricing>):
 
 ```bash

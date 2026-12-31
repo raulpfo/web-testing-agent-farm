@@ -131,7 +131,14 @@ The default brain is `claude -p` with the Claude the user is already logged into
 
 ## 5. Cost: always tell the user before spending
 
-Report the pilot's projection (USD, tokens, minutes) and **ask for a go-ahead before the full run**. Rough measured guide (default models): ~0.007 USD and 1–2 min per agent; the final analysis report is the bigger item (2.4 USD for 100 agents, 0.2–0.6 USD for 2–6). `report --no-llm` gives the statistics and screenshots for free. See the README's Cost section.
+Report the pilot's projection (USD, tokens, minutes, and % of their Claude plan when it appears) and **ask for a go-ahead before the full run**. Rough measured guide (default models): ~0.007 USD and 1–2 min per agent; the final analysis report is the bigger item (2.4 USD for 100 agents, 0.2–0.6 USD for 2–6). `report --no-llm` gives the statistics and screenshots for free. See the README's Cost section.
+
+**If the user works with a Claude subscription, lead with the % of their plan**, not with dollars: they are not billed per token, what they can run out of is the 5-hour and the weekly limit. `check` says how much of each is used right now, `pilot` and `run` add what the agents and the report would use, and `stats` what past runs used. When you pass it on:
+
+- Say it as a range and as an estimate ("the full study would take 6-11 % of your 5-hour limit; you have 58 % left"). "Less than X %" means the pilot was too small to measure, not that it costs X.
+- It includes whatever else they do with Claude at the same time, this conversation too.
+- If the farm warns that it may not fit, propose fewer agents, splitting the run (`--run` resumes it) or waiting for the reset **before** launching.
+- No percentage at all: they use an API key, or their Claude Code is too old to report it. Give the dollars and do not make a percentage up.
 
 ## 6. Run and report
 

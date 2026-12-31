@@ -7,8 +7,9 @@ import { runAgent } from "./agent.mjs";
 import { authenticate } from "./auth.mjs";
 import { totals } from "./llm.mjs";
 import { recordUsage } from "./metrics.mjs";
+import { planSpent, readPlan } from "./plan.mjs";
 
-export async function runFarm({ project, projectDir, profiles, runDir, concurrency = 6, maxSteps, model, budgetUsd = 5, perAgentBudgetUsd = project.defaults?.perAgentBudgetUsd ?? 0.25 }) {
+export async function runFarm({ project, projectDir, profiles, runDir, concurrency = 6, maxSteps, model, budgetUsd = 5, perAgentBudgetUsd = project.defaults?.perAgentBudgetUsd ?? 0.25, plan = null }) {
   fs.mkdirSync(runDir, { recursive: true });
   fs.writeFileSync(path.join(runDir, "profiles.json"), JSON.stringify(profiles, null, 1));
   const logFile = path.join(runDir, "progress.log");
@@ -38,7 +39,7 @@ export async function runFarm({ project, projectDir, profiles, runDir, concurren
   await Promise.all(workers);
   await browser.close();
   process.stdout.write("\n");
-  if (pending) recordUsage(runDir, { phase: "agents", model, seconds: (Date.now() - started) / 1000, concurrency, agents: pending - queue.length, totals });
+  if (pending) recordUsage(runDir, { phase: "agents", model, seconds: (Date.now() - started) / 1000, concurrency, agents: pending - queue.length, totals, plan: plan && planSpent(plan, await readPlan()) }); // `plan` = reading taken before launching
   const summary = { project: project.id, agents: total, finished: done, wallSeconds: Math.round((Date.now() - started) / 1000), concurrency, llm: { ...totals } };
   fs.writeFileSync(path.join(runDir, "run-summary.json"), JSON.stringify(summary, null, 1));
   return summary;

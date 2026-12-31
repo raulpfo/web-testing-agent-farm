@@ -5,6 +5,7 @@ import path from "node:path";
 import { askJson, totals } from "./llm.mjs";
 import { loadResults } from "./runner.mjs";
 import { getText } from "./i18n/index.mjs";
+import { planSpent, readPlan } from "./plan.mjs";
 import { groupLabel, langRegex } from "./project.mjs";
 import { abandoned, isProblem, recordUsage } from "./metrics.mjs";
 
@@ -20,7 +21,7 @@ async function pool(items, n, fn) {
   return out;
 }
 
-export async function buildReport({ project, projectDir, runDir, model, skipLlm = false }) {
+export async function buildReport({ project, projectDir, runDir, model, skipLlm = false, plan = null }) {
   const T = getText(project.language);
   const R = T.report;
   const f1 = (x) => (x === null || x === undefined ? "–" : (Math.round(x * 10) / 10).toString().replace(".", R.decimal));
@@ -178,7 +179,7 @@ export async function buildReport({ project, projectDir, runDir, model, skipLlm 
     catch (e) { synth = { error: String(e.message ?? e), segmentos: segSummaries }; }
   }
 
-  if (!skipLlm) recordUsage(runDir, { phase: "report", model, seconds: (Date.now() - started) / 1000, totals });
+  if (!skipLlm) recordUsage(runDir, { phase: "report", model, seconds: (Date.now() - started) / 1000, totals, plan: plan && planSpent(plan, await readPlan()) });
 
   // ───────────── 4. Resolve the evidence of each priority
   const themeById = Object.fromEntries(themes.map((t) => [t.id, t]));
