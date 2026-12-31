@@ -71,6 +71,8 @@ node bin/farm.mjs report mi-web --run <id-de-la-ejecución>
 
 **Reutilizarla en otros proyectos:** `node bin/farm.mjs share mi-web --group <id>` guarda un grupo en tu biblioteca (`~/.web-testing-agent-farm/library.json`) y cualquier proyecto puede usarlo por su id. En la biblioteca también caben tus personalidades y tus ajustes por defecto (idioma, modelos, presupuesto…).
 
+**Métricas:** `node bin/farm.mjs stats mi-web` muestra qué costó cada ejecución, cuánto tardó y qué encontró; `node bin/farm.mjs compare mi-web --before <id> --after <id>` muestra qué cambió después de un arreglo, con las mismas personas. Las dos son gratis.
+
 Una ejecución se puede **reanudar** (mismo `--run`: se saltan los agentes terminados) y **parar** creando un archivo `STOP` dentro de `runs/<proyecto>/<run>/`. Las ejecuciones se guardan en `./runs`, o donde apunte `FARM_RUNS_DIR`.
 
 Referencia completa de `project.json` y `archetypes.mjs`: **[docs/CONFIG.md](docs/CONFIG.md)** (en inglés; abajo tienes un resumen en español).

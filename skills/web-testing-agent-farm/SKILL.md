@@ -1,6 +1,6 @@
 ---
 name: web-testing-agent-farm
-description: Test a website that is still in development by first interviewing the user (audience, review focus, where the app is exposed, test accounts and keys, number of agents and parallelism), then running a farm of simulated people (personas with different ages, languages, devices and accessibility needs) that browse it with Playwright, then produce a prioritised UX, accessibility and trust report. Use when the user wants to "test my web with agents / simulated users", find usability or accessibility problems, see how different kinds of visitors react to their site, run a pilot of N agents against localhost or a staging site they own, choose target population groups for a site, or give the simulated visitors a personality. Reusable: it remembers each project's setup and shares groups between projects.
+description: Test a website that is still in development by first interviewing the user (audience, review focus, where the app is exposed, test accounts and keys, number of agents and parallelism), then running a farm of simulated people (personas with different ages, languages, devices and accessibility needs) that browse it with Playwright, then produce a prioritised UX, accessibility and trust report. Use when the user wants to "test my web with agents / simulated users", find usability or accessibility problems, see how different kinds of visitors react to their site, see what past runs cost or whether a fix improved things, run a pilot of N agents against localhost or a staging site they own, choose target population groups for a site, or give the simulated visitors a personality. Reusable: it remembers each project's setup and shares groups between projects.
 ---
 
 # Web Testing Agent Farm
@@ -146,7 +146,21 @@ A run can be resumed with the same `--run`, and stopped by creating a `STOP` fil
 
 Open or send `informe.html`, and summarise for the user: the verdict, the P0/P1 priorities with their reach (how many people, which types), the quick wins, and what works. Then **verify the top findings in the real site** before suggesting code changes, and offer to fix them. Say which accounts/roles were covered and which areas were not reachable (no account for that role, expired session). Say that the agents behave like real visitors (most never open the legal pages, some leave after the first screen), so findings about the privacy policy only come from the few who read it. If the report has a table by personality, use it to explain *why* people left (e.g. only the impatient ones), and remember that groups of 1-2 people prove nothing. Say plainly what the study cannot tell: the people are simulated, so it finds failures and confusion fast but does not measure real purchase intent or replace tests with real users.
 
-## 8. Leave it ready for next time
+## 8. Metrics: what it costs and whether the site is getting better
+
+Both are free (they read past runs) and also leave a Markdown file in the runs folder:
+
+```bash
+node "$FARM_ROOT/bin/farm.mjs" stats   ./agent-farm/<short-name>                                # history: cost, minutes, problems, scores
+node "$FARM_ROOT/bin/farm.mjs" compare ./agent-farm/<short-name> --before first --after fixed   # what changed between two runs
+```
+
+- **Before proposing N and a budget**, look at `stats` if there are past runs: real cost and minutes per agent of *this* site beat the generic guide of section 5.
+- **After the user fixes something**, offer to repeat the run with a new `--run` name and the **same audience, seed, N and model**, and compare. If any of those change, the people change and there is little left to compare. The repeat costs about the same as the first run: ask before spending.
+- When you explain a comparison, start with what the browser measures (problems gone and new): it does not depend on opinions. Then the opinions, always with the number of people. **Do not present a small difference as an improvement**: agents do not answer the same way twice.
+- Runs marked as mock have canned answers: never draw conclusions from them.
+
+## 9. Leave it ready for next time
 
 - Suggest committing `agent-farm/<short-name>/` (without `runs/`): next time, or for a teammate, the skill starts from that setup.
 - If the user wrote a group that would be useful elsewhere, offer to save it: `node "$FARM_ROOT/bin/farm.mjs" share ./agent-farm/<short-name> --group <id>`. It goes to their library and any project can use it by its id. Never save anything there without asking.

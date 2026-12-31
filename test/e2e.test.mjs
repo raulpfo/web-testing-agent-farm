@@ -59,6 +59,11 @@ test("a new project with its own audience runs end to end, hand-written characte
     const md = fs.readFileSync(path.join(dir, "informe", "informe.md"), "utf8");
     assert.match(md, /### Personalidad/);
     assert.match(md, /Adolescentes/);
+    const stats = JSON.parse((await farm(["stats", path.join(base, "shop"), "--json"], env)).stdout);
+    assert.deepEqual([stats.length, stats[0].run, stats[0].agents, stats[0].backend], [1, "t1", 3, "mock"]);
+    assert.ok(stats[0].minutes > 0 && stats[0].reportCost === 0 && stats[0].thinkingShare !== null);
+    const cmp = await farm(["compare", path.join(base, "shop"), "--before", "t1", "--after", "t1"], env);
+    assert.match(cmp.stdout, /Ya no aparecen \(0\)[\s\S]*las mismas 3 personas/, cmp.stderr);
   } finally { await site.close(); }
 });
 

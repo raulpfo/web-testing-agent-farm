@@ -241,6 +241,13 @@ export const a11yProfiles = [
 | `FARM_VERBOSE` | `1` prints the progress log to the terminal |
 | `FARM_MAX_TOKENS` | Output cap per call in `anthropic-api` mode |
 
+## Usage metrics
+
+- `node bin/farm.mjs stats <project>`: one row per run with cost (agents and report), minutes, seconds per agent, share of the time spent waiting for the model, problems found and scores. Saved in `runs/<project>/historial.md`.
+- `node bin/farm.mjs compare <project> --before <run> --after <run>`: what changed. Automatic measurements (axe, console, failed requests) are compared only on pages that both runs visited with the same kind of screen; opinions, only between the people who are in both runs, so keep the audience, the seed, `--n` and the model. Saved in the folder of the `--after` run.
+
+Both are free and accept `--json`. Runs made with versions before 0.4 also appear, with `–` where they did not save something.
+
 ## Run folder
 
 ```
@@ -251,4 +258,5 @@ runs/<project>/<run>/
   agents/<id>/shots/NN.jpg       one screenshot per step
   informe/                       informe.html · informe.md · hallazgos.csv · agentes.csv · datos.json
   run-summary.json · estimate.json (pilot)
+  usage.json                     what each process spent (agents, resumes, reports): tokens, USD, seconds, model
 ```

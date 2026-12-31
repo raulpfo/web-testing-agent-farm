@@ -246,4 +246,28 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
     unnamedRow: (e) => `${e.path} — hasta ${e.max} (${e.agents} agentes)`,
     runNote: (runId, date) => `Ejecución \`${runId}\` · generado ${date}`,
   },
+
+  // ───────────────────────── Métricas de uso (farm stats / farm compare)
+  metrics: {
+    history: {
+      title: (name) => `Historial de la granja: ${name}`, empty: "Todavía no hay ninguna ejecución de este proyecto.", mock: "simulada",
+      cols: ["Ejecución", "Fecha", "Agentes completos", "Minutos", "Segundos por agente", "Tiempo esperando al modelo", "Agentes (USD)", "Informe (USD)", "Total (USD)", "Problemas", "Graves", "Volvería (0-10)", "Recomendaría (0-10)", "Entiende qué es", "Abandona"],
+      total: (t) => `En total, sin contar las simuladas: **${t.runs}** ejecuciones, **${t.agents}** agentes, **${t.cost} USD** y **${t.minutes}** minutos de agentes.`,
+      reportShare: (p) => `El informe supone el **${p}** del coste de las ejecuciones que lo tienen.`,
+      notes: ["El coste es el equivalente en la API. Si usas tu suscripción de Claude no se factura aparte, pero cuenta para tus límites.", "«Problemas» cuenta cada observación de cada agente, sin agrupar repetidas: con más agentes sale un número mayor.", "«–» es un dato que esa ejecución no guardó."],
+    },
+    compare: {
+      title: (name, a, b) => `${name}: ${a} → ${b}`,
+      changedSetup: "Las dos ejecuciones no usaron el mismo modelo: parte de la diferencia en las opiniones puede venir de ahí.",
+      measured: "Lo que mide el navegador", measuredNote: (n) => `Accesibilidad (axe), errores de consola y peticiones fallidas, solo en páginas visitadas en las dos ejecuciones con el mismo tipo de pantalla. Es la parte más fiable. Siguen igual: ${n}.`,
+      fixed: "Ya no aparecen", appeared: "Nuevos", none: "Ninguno.", more: (n) => `- … y ${n} más.`,
+      notCompared: (p) => `Sin comparar, porque solo se visitaron en una de las dos: ${p}.`,
+      people: (n) => `Lo que opinan las mismas ${n} personas`, noPairs: "Ninguna persona coincide en las dos ejecuciones. Para comparar, repite con el mismo público, la misma semilla y el mismo número de agentes.",
+      cols: ["", "Antes", "Después", "Mejoran", "Empeoran", "Igual"],
+      rows: { back: "Volvería (0-10)", reco: "Recomendaría (0-10)", gets: "Entiende qué es", leave: "Abandona", severe: "Problemas graves por persona" },
+      few: (n) => `Son solo ${n} personas: tómalo como una pista, no como una conclusión.`,
+      unpaired: (a, b) => `Fuera de la tabla por no tener pareja o balance final: ${a} de la primera y ${b} de la segunda.`,
+      noise: "Los agentes no responden igual dos veces aunque la web no cambie: una diferencia pequeña en las opiniones no significa nada.",
+    },
+  },
 };

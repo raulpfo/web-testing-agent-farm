@@ -11,6 +11,7 @@ import { totals, setPricing } from "../src/llm.mjs";
 import { loadProject, initProject, listProjects } from "../src/project.mjs";
 import { loadCatalog, shareGroup, userLibraryFile } from "../src/audience.mjs";
 import { getText } from "../src/i18n/index.mjs";
+import { compareRuns, history, renderComparison, renderHistory } from "../src/metrics.mjs";
 import { assignAccounts, authenticate, hasAuth } from "../src/auth.mjs";
 import { chromium } from "playwright";
 
@@ -31,6 +32,8 @@ const HELP = `Agent farm — simulated people browse your website with Playwrigh
   pilot    <project> [--n 6] [--concurrency 3]   small run + time and cost estimate for the full run
   run      <project> [--n 100] [--concurrency 6] [--budget 5] [--run <id>] [--only a001,a002] [--steps 14]
   report   <project> --run <id> [--no-llm]       joint analysis: HTML + Markdown + CSV + screenshots
+  stats    <project> [--json]                    every run so far: cost, minutes, findings and scores (free)
+  compare  <project> --before <id> --after <id> [--json]   what changed between two runs, with the same people (free)
 
 <project> is a name (looked up in ./projects, then ./examples) or a path to a project folder.
 Env: FARM_BACKEND=claude-cli (default) | anthropic-api | mock   ·   FARM_RUNS_DIR=<where runs are saved>   ·   FARM_LIBRARY=<your library.json>   ·   FARM_EFFORT=low|medium|high`;
@@ -187,6 +190,29 @@ else if (cmd === "report") {
   if (!noLlm) await requireBrain();
   const out = await buildReport({ project, projectDir, runDir, model: project.analysisModel, skipLlm: noLlm });
   console.log(`Report ready:\n  ${out.html}\n  ${out.md}\nAnalysis usage: ${totals.calls} calls, ${totals.costUsd.toFixed(3)} USD`);
+}
+
+else if (cmd === "stats") {
+  const runs = history(runsDir);
+  if (opt("json", false) === true) console.log(JSON.stringify(runs, null, 1));
+  else {
+    const md = renderHistory(project.name, runs, project.language);
+    console.log(md);
+    if (runs.length) { const f = path.join(runsDir, "historial.md"); fs.writeFileSync(f, md + "\n"); console.error(`\nSaved in ${f}`); }
+  }
+}
+
+else if (cmd === "compare") {
+  const [before, after] = ["before", "after"].map((k) => opt(k, null));
+  if (typeof before !== "string" || typeof after !== "string") fail("Usage: node bin/farm.mjs compare <project> --before <run> --after <run>   (see the runs with: stats)");
+  let c;
+  try { c = compareRuns(path.join(runsDir, before), path.join(runsDir, after)); } catch (e) { fail(e.message); }
+  if (opt("json", false) === true) console.log(JSON.stringify(c, null, 1));
+  else {
+    const md = renderComparison(project.name, c, project.language), f = path.join(runsDir, after, `comparacion-${before}.md`);
+    fs.writeFileSync(f, md + "\n");
+    console.log(md); console.error(`\nSaved in ${f}`);
+  }
 }
 else fail(`Unknown command: ${cmd}\n\n${HELP}`);
 

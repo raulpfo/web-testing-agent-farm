@@ -71,6 +71,8 @@ node bin/farm.mjs report my-site --run <run-id>
 
 **Reuse it in other projects:** `node bin/farm.mjs share my-site --group <id>` saves a group in your library (`~/.web-testing-agent-farm/library.json`), and any project can then use it by its id. The library can also hold your personalities and default settings. See [docs/CONFIG.md](docs/CONFIG.md#your-library-the-same-groups-in-every-project).
 
+**Metrics:** `node bin/farm.mjs stats my-site` shows what every run cost, how long it took and what it found; `node bin/farm.mjs compare my-site --before <run> --after <run>` shows what changed after a fix, with the same people. Both are free.
+
 A run can be **resumed** (same `--run`, finished agents are skipped) and **stopped** by creating a file named `STOP` inside `runs/<project>/<run>/`. Runs are saved in `./runs`, or wherever `FARM_RUNS_DIR` points.
 
 Full reference of `project.json` and `archetypes.mjs`: **[docs/CONFIG.md](docs/CONFIG.md)**.
@@ -183,6 +185,7 @@ src/report.mjs            joint analysis → HTML / Markdown / CSV
 src/project.mjs           project loading, ${ENV} substitution, validation
 src/audience.mjs          who visits: groups, personalities, characters, your library
 src/catalog.mjs           built-in population groups and personalities
+src/metrics.mjs           history of runs and before/after comparison
 src/preflight.mjs         safety checks before launching
 src/i18n/                 prompt and report texts per language (en, es)
 .claude-plugin/           Claude Code plugin + marketplace manifests
