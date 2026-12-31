@@ -257,10 +257,10 @@ Reply ONLY with a JSON object, no text around it:
   metrics: {
     history: {
       title: (name) => `Farm history: ${name}`, empty: "This project has no runs yet.", mock: "mock",
-      cols: ["Run", "Date", "Agents completed", "Minutes", "Seconds per agent", "Time waiting for the model", "Agents (USD)", "Report (USD)", "Total (USD)", "Problems", "Severe", "Would return (0-10)", "Would recommend (0-10)", "Understands it", "Leaves"],
+      cols: ["Run", "Date", "Agents completed", "Minutes", "Seconds per agent", "Time waiting for the model", "Agents (USD)", "Report (USD)", "Total (USD)", "5-hour limit", "Weekly limit", "Problems", "Severe", "Would return (0-10)", "Would recommend (0-10)", "Understands it", "Leaves"],
       total: (t) => `In total, without the mock ones: **${t.runs}** runs, **${t.agents}** agents, **${t.cost} USD** and **${t.minutes}** minutes of agents.`,
       reportShare: (p) => `The report is **${p}** of the cost of the runs that have one.`,
-      notes: ["The cost is the API equivalent. With a Claude subscription it is not billed separately, but it counts towards your limits.", "\"Problems\" counts every remark of every agent, repeated ones included: more agents give a larger number.", "\"–\" is something that run did not save."],
+      notes: ["The cost is the API equivalent. With a Claude subscription it is not billed separately, but it counts towards your limits.", "The limits are the share of your Claude plan used during the run and its report. They include whatever else you did with the same account meanwhile.", "\"Problems\" counts every remark of every agent, repeated ones included: more agents give a larger number.", "\"–\" is something that run did not save."],
     },
     compare: {
       title: (name, a, b) => `${name}: ${a} → ${b}`,

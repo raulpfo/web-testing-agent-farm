@@ -11,6 +11,7 @@ import { totals, setPricing } from "../src/llm.mjs";
 import { loadProject, initProject, listProjects } from "../src/project.mjs";
 import { loadCatalog, shareGroup, userLibraryFile } from "../src/audience.mjs";
 import { getText } from "../src/i18n/index.mjs";
+import { describeEstimate, describePlan, estimatePlan, planSamples, readPlan } from "../src/plan.mjs";
 import { compareRuns, history, renderComparison, renderHistory } from "../src/metrics.mjs";
 import { assignAccounts, authenticate, hasAuth } from "../src/auth.mjs";
 import { chromium } from "playwright";
@@ -122,7 +123,12 @@ async function requireSafe() {
   if (res.some((r) => !r.ok)) fail("\nPre-flight checks failed: nothing was launched.", 2);
 }
 
-if (cmd === "check") { await requireSafe(); console.log(`All set. ${allProfiles.length} personas, language "${project.language}", writes: ${project.writes}.`); }
+/** The Claude plan before spending (null with an API key, the mock brain or an older Claude Code). */
+async function showPlan() { const plan = await readPlan({ backend }); if (plan) console.log(describePlan(plan)); return plan; }
+// Measured: the report costs 2-4x what the agents cost (Cost section of the README).
+const studyParts = (usd) => ({ agents: [{ phase: "agents", usd: [usd, usd] }], report: [{ phase: "report", usd: [usd * 2, usd * 4] }] });
+
+if (cmd === "check") { await requireSafe(); await showPlan(); console.log(`All set. ${allProfiles.length} personas, language "${project.language}", writes: ${project.writes}.`); }
 
 else if (cmd === "profiles") {
   fs.mkdirSync(runsDir, { recursive: true });
@@ -138,9 +144,10 @@ else if (cmd === "pilot") {
   const n = Number(opt("n", 6)), concurrency = Number(opt("concurrency", 3));
   const sample = pilotSample(allProfiles, n);
   const runDir = path.join(runsDir, `pilot-${stamp()}`);
+  const plan = await showPlan();
   console.log(`Pilot: ${sample.length} agents (${sample.map((p) => p.id).join(", ")}), ${concurrency} at a time → ${runDir}`);
   const t0 = Date.now();
-  try { await runFarm({ project, projectDir, profiles: sample, runDir, concurrency, maxSteps: Number(opt("steps", project.maxSteps)), model: project.model, budgetUsd: 2 }); } catch (e) { fail(String(e.message ?? e), 2); }
+  try { await runFarm({ project, projectDir, profiles: sample, runDir, concurrency, maxSteps: Number(opt("steps", project.maxSteps)), model: project.model, budgetUsd: 2, plan }); } catch (e) { fail(String(e.message ?? e), 2); }
   const results = loadResults(runDir);
   const wall = (Date.now() - t0) / 1000;
   const sum = (f) => results.reduce((s, r) => s + f(r), 0);
@@ -156,8 +163,15 @@ else if (cmd === "pilot") {
     minutes: Object.fromEntries([4, 6, 8, 10].map((c) => [`${c} in parallel`, minutes(c)])),
     note: "NOT included: the final report (~11 calls to analysisModel). In measured runs it cost 2-4x what the agents cost (see the Cost section of the README). `report --no-llm` skips it.",
   };
+  const parts = studyParts(avgCost * target), samples = plan ? planSamples(runsDir) : [];
+  const share = { agents: estimatePlan(samples, plan?.type, parts.agents), agents_and_report: estimatePlan(samples, plan?.type, [...parts.agents, ...parts.report]) };
+  if (share.agents) est.claude_plan = { type: plan.type, percent_low_high: share };
   fs.writeFileSync(path.join(runDir, "estimate.json"), JSON.stringify(est, null, 1));
   console.log(JSON.stringify(est, null, 1));
+  if (share.agents) {
+    const now = await readPlan({ backend }) ?? plan;
+    console.log(["", ...describeEstimate(`${target} agents`, share.agents, now), ...describeEstimate(`${target} agents + report (rough)`, share.agents_and_report, now)].join("\n"));
+  }
   console.log(`\nPilot saved in ${runDir}. Try the report on it:  node bin/farm.mjs report ${projectRef} --run ${path.basename(runDir)}`);
 }
 
@@ -170,13 +184,16 @@ else if (cmd === "run") {
   if (typeof only === "string") profiles = allProfiles.filter((p) => only.split(",").includes(p.id));
   const runId = typeof opt("run", null) === "string" ? opt("run") : `run-${stamp()}`;
   const runDir = path.join(runsDir, runId);
+  const plan = await showPlan();
   // Remind the user of the pilot's projection (if there is one) before spending anything.
   const pilots = fs.existsSync(runsDir) ? fs.readdirSync(runsDir).filter((d) => fs.existsSync(path.join(runsDir, d, "estimate.json"))).sort() : [];
-  if (pilots.length && backend !== "mock") { const e = JSON.parse(fs.readFileSync(path.join(runsDir, pilots.at(-1), "estimate.json"), "utf8")); console.log(`Last pilot projected ~${(e.agents_cost_usd * profiles.length / e.projection_for).toFixed(2)} USD and ~${e.minutes["6 in parallel"] * profiles.length / e.projection_for | 0} min (6 in parallel) for ${profiles.length} agents.`); }
+  if (pilots.length && backend !== "mock") { const e = JSON.parse(fs.readFileSync(path.join(runsDir, pilots.at(-1), "estimate.json"), "utf8")); console.log(`Last pilot projected ~${(e.agents_cost_usd * profiles.length / e.projection_for).toFixed(2)} USD and ~${e.minutes["6 in parallel"] * profiles.length / e.projection_for | 0} min (6 in parallel) for ${profiles.length} agents.`);
+    const parts = studyParts(e.agents_cost_usd * profiles.length / e.projection_for), samples = plan ? planSamples(runsDir) : [];
+    for (const l of [...describeEstimate("These agents", estimatePlan(samples, plan?.type, parts.agents), plan), ...describeEstimate("Agents + report (rough)", estimatePlan(samples, plan?.type, [...parts.agents, ...parts.report]), plan)]) console.log(l); }
   else if (backend !== "mock") console.log("Tip: run a pilot first (node bin/farm.mjs pilot …) to get a cost and time estimate.");
   console.log(`Run ${runId}: ${profiles.length} agents, ${concurrency} at a time, budget ${budget} USD → ${runDir}`);
   let summary;
-  try { summary = await runFarm({ project, projectDir, profiles, runDir, concurrency, maxSteps: Number(opt("steps", project.maxSteps)), model: project.model, budgetUsd: budget }); } catch (e) { fail(String(e.message ?? e), 2); }
+  try { summary = await runFarm({ project, projectDir, profiles, runDir, concurrency, maxSteps: Number(opt("steps", project.maxSteps)), model: project.model, budgetUsd: budget, plan }); } catch (e) { fail(String(e.message ?? e), 2); }
   console.log(JSON.stringify(summary, null, 1));
   console.log(`Next: node bin/farm.mjs report ${projectRef} --run ${runId}`);
 }
@@ -188,7 +205,7 @@ else if (cmd === "report") {
   const runDir = path.join(runsDir, runId);
   const noLlm = opt("no-llm", false) === true;
   if (!noLlm) await requireBrain();
-  const out = await buildReport({ project, projectDir, runDir, model: project.analysisModel, skipLlm: noLlm });
+  const out = await buildReport({ project, projectDir, runDir, model: project.analysisModel, skipLlm: noLlm, plan: noLlm ? null : await showPlan() });
   console.log(`Report ready:\n  ${out.html}\n  ${out.md}\nAnalysis usage: ${totals.calls} calls, ${totals.costUsd.toFixed(3)} USD`);
 }
 

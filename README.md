@@ -139,7 +139,7 @@ The report costs far more per call because it sends all the findings to a larger
 
 ### Who pays: your subscription or your API key
 
-- **`claude-cli` backend (default):** uses the Claude Code login already on your machine. Each call reports an *equivalent* dollar cost. If you log in with a subscription it is not billed per token but it **counts against your usage limits** (100 agents is a lot of calls: use a pilot to see). If you log in with an API key, it is billed to that key.
+- **`claude-cli` backend (default):** uses the Claude Code login already on your machine. Each call reports an *equivalent* dollar cost. If you log in with a subscription it is not billed per token but it **counts against your usage limits** (100 agents is a lot of calls). `check`, `pilot` and `run` also show **what % of your 5-hour and weekly limits** is used and how much the farm would add; the pilot measures it on your own plan. Needs a recent Claude Code. If you log in with an API key, it is billed to that key.
 - **`anthropic-api` backend:** billed to your API key. You must give a price per model so budgets can be enforced; the farm never assumes prices because they change (check <https://www.anthropic.com/pricing>):
 
 ```bash
@@ -185,6 +185,7 @@ src/report.mjs            joint analysis → HTML / Markdown / CSV
 src/project.mjs           project loading, ${ENV} substitution, validation
 src/audience.mjs          who visits: groups, personalities, characters, your library
 src/catalog.mjs           built-in population groups and personalities
+src/plan.mjs              % of your Claude plan: reading, measuring, estimating
 src/metrics.mjs           history of runs and before/after comparison
 src/preflight.mjs         safety checks before launching
 src/i18n/                 prompt and report texts per language (en, es)

@@ -251,10 +251,10 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
   metrics: {
     history: {
       title: (name) => `Historial de la granja: ${name}`, empty: "Todavía no hay ninguna ejecución de este proyecto.", mock: "simulada",
-      cols: ["Ejecución", "Fecha", "Agentes completos", "Minutos", "Segundos por agente", "Tiempo esperando al modelo", "Agentes (USD)", "Informe (USD)", "Total (USD)", "Problemas", "Graves", "Volvería (0-10)", "Recomendaría (0-10)", "Entiende qué es", "Abandona"],
+      cols: ["Ejecución", "Fecha", "Agentes completos", "Minutos", "Segundos por agente", "Tiempo esperando al modelo", "Agentes (USD)", "Informe (USD)", "Total (USD)", "Límite de 5 h", "Límite semanal", "Problemas", "Graves", "Volvería (0-10)", "Recomendaría (0-10)", "Entiende qué es", "Abandona"],
       total: (t) => `En total, sin contar las simuladas: **${t.runs}** ejecuciones, **${t.agents}** agentes, **${t.cost} USD** y **${t.minutes}** minutos de agentes.`,
       reportShare: (p) => `El informe supone el **${p}** del coste de las ejecuciones que lo tienen.`,
-      notes: ["El coste es el equivalente en la API. Si usas tu suscripción de Claude no se factura aparte, pero cuenta para tus límites.", "«Problemas» cuenta cada observación de cada agente, sin agrupar repetidas: con más agentes sale un número mayor.", "«–» es un dato que esa ejecución no guardó."],
+      notes: ["El coste es el equivalente en la API. Si usas tu suscripción de Claude no se factura aparte, pero cuenta para tus límites.", "Los límites son el porcentaje de tu plan de Claude que se usó durante la ejecución y su informe. Incluye lo que hicieras a la vez con la misma cuenta.", "«Problemas» cuenta cada observación de cada agente, sin agrupar repetidas: con más agentes sale un número mayor.", "«–» es un dato que esa ejecución no guardó."],
     },
     compare: {
       title: (name, a, b) => `${name}: ${a} → ${b}`,

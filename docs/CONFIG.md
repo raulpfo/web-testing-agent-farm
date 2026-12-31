@@ -243,8 +243,10 @@ export const a11yProfiles = [
 
 ## Usage metrics
 
-- `node bin/farm.mjs stats <project>`: one row per run with cost (agents and report), minutes, seconds per agent, share of the time spent waiting for the model, problems found and scores. Saved in `runs/<project>/historial.md`.
+- `node bin/farm.mjs stats <project>`: one row per run with cost (agents and report), minutes, seconds per agent, share of the time spent waiting for the model, % of your Claude plan, problems found and scores. Saved in `runs/<project>/historial.md`.
 - `node bin/farm.mjs compare <project> --before <run> --after <run>`: what changed. Automatic measurements (axe, console, failed requests) are compared only on pages that both runs visited with the same kind of screen; opinions, only between the people who are in both runs, so keep the audience, the seed, `--n` and the model. Saved in the folder of the `--after` run.
+
+**% of your Claude plan** (only with the `claude-cli` backend and a subscription). Nobody publishes how much 1 % is, so the farm measures it: it asks Claude Code for the usage of the 5-hour and weekly limits before and after the agents and the report, which spends no tokens, and applies that ratio to the next estimate. The percentages come rounded, so small runs give a range or a "less than"; and anything else you do with the same account meanwhile is counted too. It relies on a request that Claude Code marks as experimental: if yours does not answer it, you only see dollars.
 
 Both are free and accept `--json`. Runs made with versions before 0.4 also appear, with `–` where they did not save something.
 
