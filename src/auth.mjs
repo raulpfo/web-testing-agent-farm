@@ -55,18 +55,18 @@ export function validateAuth(auth) {
 /** Decides which account each person uses: archetype.account wins, else weighted round-robin, with `anonymousShare` logged out. */
 export function assignAccounts(profiles, project, archetypes = []) {
   const accounts = project.auth?.accounts ?? [];
-  if (!accounts.length) return profiles;
+  if (!accounts.length && !profiles.some((p) => p.account)) return profiles;
   const pinned = new Map(archetypes.filter((a) => a.account).map((a) => [a.id, a.account]));
   const cycle = accounts.flatMap((a) => Array(Math.max(1, Math.round(Number(a.share ?? 1)))).fill(a.id));
-  const anon = Number(project.auth.anonymousShare ?? 0);
+  const anon = Number(project.auth?.anonymousShare ?? 0);
   let k = 0;
   profiles.forEach((p, i) => {
-    const want = pinned.get(p.archetype);
+    const want = p.account ?? pinned.get(p.archetype); // a character written by hand brings its own
     if (want) { p.account = want === "none" ? null : want; return; }
     const isAnon = Math.floor((i + 1) * anon) > Math.floor(i * anon);
     p.account = isAnon ? null : cycle[k++ % cycle.length];
   });
-  for (const p of profiles) if (p.account && !accounts.some((a) => a.id === p.account)) throw new Error(`An archetype uses account "${p.account}" but project.json → auth.accounts has no such id.`);
+  for (const p of profiles) if (p.account && !accounts.some((a) => a.id === p.account)) throw new Error(`Somebody in the audience uses account "${p.account}" but project.json → auth.accounts has no such id.`);
   return profiles;
 }
 

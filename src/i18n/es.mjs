@@ -75,6 +75,7 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
         `Qué buscas: ${a.goal}.`,
         `Lo que más te preocupa: ${a.concerns.join("; ")}.`,
         `Manías: ${a.quirk}`,
+        ...(a.personality?.length ? [this.personality(a.personality)] : []),
         a.readsFinePrint ? "Letra pequeña: eres de las personas que leen la política de privacidad o los términos antes de dar sus datos." : "Letra pequeña: NO lees políticas de privacidad ni términos y condiciones (casi nadie lo hace); solo los abres si algo te hace desconfiar de verdad de la web.",
       ];
       if (a.a11y) lines.push(`Necesidad de accesibilidad — ${a.a11y.label}: ${a.a11y.note}`);
@@ -84,6 +85,8 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
       else lines.push(`Si decides registrarte o iniciar sesión, usa: email ${a.email} y contraseña ${a.password} (datos ficticios).`);
       return lines.join("\n");
     },
+    customPerson: "Personaje propio",
+    personality: (list) => `Personalidad: ${list.map((t) => (t.id && t.note ? `${t.label}. ${t.note}` : t.note || t.label)).join(" ")} Que se note en lo que haces, en lo que te fijas y en cómo lo dices.`,
     historyEmpty: "(es tu primera pantalla)",
     historyLine: (h) => `${h.n}. ${h.where} → ${h.did}${h.note ? ` (${h.note})` : ""}. «${h.reaction}»`,
     turn: ({ persona, n, maxSteps, history, note, screen }) => [
@@ -162,7 +165,7 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
     decimal: ",",
     fit: { primario: "público objetivo", secundario: "público secundario", fuera: "fuera del público objetivo" },
     ageBands: ["menos de 18", "18-24", "25-39", "40-59", "60 o más"],
-    dims: { group: "Tipo de perfil", fit: "Encaje con el público objetivo", device: "Dispositivo", language: "Idioma", a11y: "Accesibilidad", age: "Edad", archetype: "Arquetipo" },
+    dims: { group: "Tipo de perfil", fit: "Encaje con el público objetivo", device: "Dispositivo", language: "Idioma", a11y: "Accesibilidad", age: "Edad", archetype: "Arquetipo", personality: "Personalidad" },
     deviceNames: { mobile: "Móvil", tablet: "Tableta", desktop: "Ordenador" },
     langNames: { es: "Español", en: "Inglés", fr: "Francés", de: "Alemán", pt: "Portugués", it: "Italiano" },
     noA11y: "Sin necesidad declarada",
@@ -242,5 +245,29 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
     targetsRow: (e) => `${e.path} — hasta ${e.max} controles <44 px (${e.agents} agentes)`,
     unnamedRow: (e) => `${e.path} — hasta ${e.max} (${e.agents} agentes)`,
     runNote: (runId, date) => `Ejecución \`${runId}\` · generado ${date}`,
+  },
+
+  // ───────────────────────── Métricas de uso (farm stats / farm compare)
+  metrics: {
+    history: {
+      title: (name) => `Historial de la granja: ${name}`, empty: "Todavía no hay ninguna ejecución de este proyecto.", mock: "simulada",
+      cols: ["Ejecución", "Fecha", "Agentes completos", "Minutos", "Segundos por agente", "Tiempo esperando al modelo", "Agentes (USD)", "Informe (USD)", "Total (USD)", "Problemas", "Graves", "Volvería (0-10)", "Recomendaría (0-10)", "Entiende qué es", "Abandona"],
+      total: (t) => `En total, sin contar las simuladas: **${t.runs}** ejecuciones, **${t.agents}** agentes, **${t.cost} USD** y **${t.minutes}** minutos de agentes.`,
+      reportShare: (p) => `El informe supone el **${p}** del coste de las ejecuciones que lo tienen.`,
+      notes: ["El coste es el equivalente en la API. Si usas tu suscripción de Claude no se factura aparte, pero cuenta para tus límites.", "«Problemas» cuenta cada observación de cada agente, sin agrupar repetidas: con más agentes sale un número mayor.", "«–» es un dato que esa ejecución no guardó."],
+    },
+    compare: {
+      title: (name, a, b) => `${name}: ${a} → ${b}`,
+      changedSetup: "Las dos ejecuciones no usaron el mismo modelo: parte de la diferencia en las opiniones puede venir de ahí.",
+      measured: "Lo que mide el navegador", measuredNote: (n) => `Accesibilidad (axe), errores de consola y peticiones fallidas, solo en páginas visitadas en las dos ejecuciones con el mismo tipo de pantalla. Es la parte más fiable. Siguen igual: ${n}.`,
+      fixed: "Ya no aparecen", appeared: "Nuevos", none: "Ninguno.", more: (n) => `- … y ${n} más.`,
+      notCompared: (p) => `Sin comparar, porque solo se visitaron en una de las dos: ${p}.`,
+      people: (n) => `Lo que opinan las mismas ${n} personas`, noPairs: "Ninguna persona coincide en las dos ejecuciones. Para comparar, repite con el mismo público, la misma semilla y el mismo número de agentes.",
+      cols: ["", "Antes", "Después", "Mejoran", "Empeoran", "Igual"],
+      rows: { back: "Volvería (0-10)", reco: "Recomendaría (0-10)", gets: "Entiende qué es", leave: "Abandona", severe: "Problemas graves por persona" },
+      few: (n) => `Son solo ${n} personas: tómalo como una pista, no como una conclusión.`,
+      unpaired: (a, b) => `Fuera de la tabla por no tener pareja o balance final: ${a} de la primera y ${b} de la segunda.`,
+      noise: "Los agentes no responden igual dos veces aunque la web no cambie: una diferencia pequeña en las opiniones no significa nada.",
+    },
   },
 };

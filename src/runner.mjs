@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { runAgent } from "./agent.mjs";
 import { authenticate } from "./auth.mjs";
 import { totals } from "./llm.mjs";
+import { recordUsage } from "./metrics.mjs";
 
 export async function runFarm({ project, projectDir, profiles, runDir, concurrency = 6, maxSteps, model, budgetUsd = 5, perAgentBudgetUsd = project.defaults?.perAgentBudgetUsd ?? 0.25 }) {
   fs.mkdirSync(runDir, { recursive: true });
@@ -13,7 +14,7 @@ export async function runFarm({ project, projectDir, profiles, runDir, concurren
   const logFile = path.join(runDir, "progress.log");
   const log = (msg) => { const line = `${new Date().toISOString().slice(11, 19)} ${msg}`; fs.appendFileSync(logFile, line + "\n"); if (process.env.FARM_VERBOSE) console.log(line); };
   const queue = profiles.filter((p) => !fs.existsSync(path.join(runDir, "agents", p.id, "result.json")));
-  const total = profiles.length;
+  const total = profiles.length, pending = queue.length;
   let done = total - queue.length, spent = 0;
   const started = Date.now();
   const browser = await chromium.launch();
@@ -37,6 +38,7 @@ export async function runFarm({ project, projectDir, profiles, runDir, concurren
   await Promise.all(workers);
   await browser.close();
   process.stdout.write("\n");
+  if (pending) recordUsage(runDir, { phase: "agents", model, seconds: (Date.now() - started) / 1000, concurrency, agents: pending - queue.length, totals });
   const summary = { project: project.id, agents: total, finished: done, wallSeconds: Math.round((Date.now() - started) / 1000), concurrency, llm: { ...totals } };
   fs.writeFileSync(path.join(runDir, "run-summary.json"), JSON.stringify(summary, null, 1));
   return summary;

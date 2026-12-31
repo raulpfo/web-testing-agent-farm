@@ -1,6 +1,6 @@
 ---
 name: web-testing-agent-farm
-description: Test a website that is still in development by first interviewing the user (audience, review focus, where the app is exposed, test accounts and keys, number of agents and parallelism), then running a farm of simulated people (personas with different ages, languages, devices and accessibility needs) that browse it with Playwright, then produce a prioritised UX, accessibility and trust report. Use when the user wants to "test my web with agents / simulated users", find usability or accessibility problems, see how different kinds of visitors react to their site, or run a pilot of N agents against localhost or a staging site they own.
+description: Test a website that is still in development by first interviewing the user (audience, review focus, where the app is exposed, test accounts and keys, number of agents and parallelism), then running a farm of simulated people (personas with different ages, languages, devices and accessibility needs) that browse it with Playwright, then produce a prioritised UX, accessibility and trust report. Use when the user wants to "test my web with agents / simulated users", find usability or accessibility problems, see how different kinds of visitors react to their site, see what past runs cost or whether a fix improved things, run a pilot of N agents against localhost or a staging site they own, choose target population groups for a site, or give the simulated visitors a personality. Reusable: it remembers each project's setup and shares groups between projects.
 ---
 
 # Web Testing Agent Farm
@@ -10,6 +10,14 @@ Simulated people browse the user's site in real browsers (Playwright), each in c
 ## ⚠ First thing, always: the interview (section 1)
 
 When this skill is invoked, **your first action is to ask the opening questions of section 1**, before installing anything, creating files or running any farm command. Do not start from the user's request alone ("test my site") and fill in defaults silently: the user must get to answer at least **how many agents and how many at once**, **whether the agents may log in (and with which test account)**, **who the visitors are**, **where the app runs** and **what they most want reviewed**. If the question tool `AskUserQuestion` is available, use it (up to 4 questions per call, with the recommended option first); otherwise one message in the user's language. Only skip a question when the user already answered it in this conversation. If you notice you have already created `agent-farm/` or run a command without asking, stop, say so, and ask now.
+
+### Has the farm been used before?
+
+Asking comes first, but look before you ask, so the user never repeats an answer (reading files is fine at this point):
+
+- **This repo already has `./agent-farm/<name>/project.json`** → do not start over. Show its setup in a few lines (audience with shares, personalities, hand-written characters, URL, accounts, N and concurrency) and ask what to change. **Still confirm N, concurrency and whether the agents may log in**, with the saved values as the recommended option. Then go to section 4.
+- **The user has a library** (`~/.web-testing-agent-farm/library.json`, or `FARM_LIBRARY`) → offer its groups and personalities next to the built-in ones, and do not ask for what its `defaults` already answer (language, models, budget…); just mention it.
+- Otherwise it is a first time: do the whole interview.
 
 ## 0. Find the farm and get it ready (after the interview)
 
@@ -33,14 +41,15 @@ Never write the user's projects or run results inside `$FARM_ROOT`: a plugin upd
 Before touching files, run a short interview so the farm is built for *this* product and not a generic one. First read what you can (README, routes, package.json, copy on the pages, an existing `.env.example`) and **pre-fill the answers you can infer**; then ask the user, **in the user's own language and in one message** (not one question per turn), only what is still open. Offer concrete options and a recommended default for each, so the user can answer with "the defaults" if they want.
 
 **A. Audience: who visits the app?**
-- Who is the product for (the declared audience), and who actually shows up or might show up (people outside it, sceptics, competitors, first-timers)?
-- Rough ages, languages and devices (mobile vs desktop) of those visitors, and how they arrive (a friend's link, search, an ad, an email).
+- **Which population groups is the site for?** Do not leave the user with a blank page: read the site first and **propose 3-5 groups with a one-line reason each and their share** ("teens 40 %: the copy talks about homework"), then let them add, remove or reweight (a multi-select question works well). List what exists with `catalog` (section 3): teens, students, young-adults, parents, professionals, small-business, seniors, low-tech, newcomers (another language) and skeptics, plus the user's own library. If they name a group that is not there ("nurses", "padel players"), write it inline.
+- Always suggest **one group outside the target** (`fit: "fuera"`) and **a few skeptics**: they show whether the site explains who it is for and whether it gives trust. Say if the groups the user names do not match what the site says; that mismatch is already a finding.
+- **What personality should the bots have?** Every group comes with a mix that suits it, so the default is "leave it as it is". Offer the choice: traits from the catalog (impatient, curious, distrustful, enthusiastic, insecure, perfectionist, thrifty, distracted, blunt, methodical) for everybody or for one group, or a sentence of their own ("makes jokes about everything, hates forms").
+- **Does the user have someone specific in mind?** ("my aunt Paqui, 68, only uses WhatsApp"). Write them as `people`; they always take part, also in the pilot. Do not use the full name or identifying details of a real person.
 - Which accessibility needs matter (screen reader, keyboard only, low vision, motor, dyslexia…). If unsure, recommend 1 each of the first four.
-- The main goal of a visit (sign up, buy, find information, contact…): it becomes the funnel `milestones`.
+- The main goal of a visit (sign up, buy, find information, contact…): it becomes `goals` and the funnel `milestones`.
 - **What should the review focus on?** By default every agent lives the site like a real visitor and judges four things: the **design of the components** (hierarchy, consistency, readability, feedback), **accessibility**, whether **the product and the pages are understood**, and whether it gives **trust and safety**. Ask if there is something specific (a new form, the pricing page, "does it feel like it is for teenagers?", "is it too serious?") and put it in `focus`.
-- **Who actually reads the legal pages?** Real visitors almost never open the privacy policy or the terms, so the farm does not send everyone there: only people with `finePrint` (default ~5-25 %, sceptics higher) read them, and the rest just react to what a form asks for. Do not ask the user to approve every legal check; only ask if they want a legal-heavy audience (e.g. a bank, health data) and then raise `finePrint` on those archetypes.
-- When you write the archetypes, make the people **diverse in how they feel about the site**, not only in age: e.g. a teenager who finds it boring or too serious, someone in a hurry who leaves after one screen, someone who is put off by being asked for many data, someone who does not trust a new brand. Their `concerns` and `quirk` must be about *first impression, tone, effort and trust*, not about reading policies.
-→ Feeds `productContext`, `visitorIntro`, `focus`, `archetypes.mjs` (`fit`, `langs`, `devices`, `goals`, `finePrint`), `groups`, `a11y`, `milestones`.
+- **Who actually reads the legal pages?** Real visitors almost never open the privacy policy or the terms, so the farm does not send everyone there: only people with `finePrint` (skeptics high, everyone else low) read them, and the rest just react to what a form asks for. Do not ask the user to approve every legal check; only ask if they want a legal-heavy audience (e.g. a bank, health data) and then raise `finePrint` on those groups.
+→ Feeds `audience`, `personality`, `people`, `goals`, `productContext`, `visitorIntro`, `focus`, `a11y`, `milestones`.
 
 **B. Where is the app exposed?**
 - `localhost` / a dev server (give the port and how to start it), a **staging** URL, or **production**? Do they own the site or have permission to test it?
@@ -76,17 +85,30 @@ Then **play the answers back in a few lines** (audience, review focus, URL and e
 ## 3. Create the project in the user's repo
 
 ```bash
-node "$FARM_ROOT/bin/farm.mjs" init <short-name> --dir ./agent-farm
+node "$FARM_ROOT/bin/farm.mjs" catalog --lang es      # groups and personalities to choose from (free)
+node "$FARM_ROOT/bin/farm.mjs" init <short-name> --dir ./agent-farm --url http://localhost:3000 --lang es --audience "teens:4,parents:2:secundario,professionals:1:fuera"
 ```
 
-This creates `./agent-farm/<short-name>/` with `project.json` and `archetypes.mjs`. Keep results in the same place: `export FARM_RUNS_DIR="$PWD/agent-farm/runs"` for every farm command (suggest adding `agent-farm/runs/` to `.gitignore`).
+`--audience` is `group:share:fit` (`primario` = target, `secundario` = near it, `fuera` = outside it). This creates `./agent-farm/<short-name>/project.json`. Keep results in the same place: `export FARM_RUNS_DIR="$PWD/agent-farm/runs"` for every farm command (suggest adding `agent-farm/runs/` to `.gitignore`).
 
 Fill it in from the answers to the opening questions (section 1) and from **reading the user's project**; ask again only what is still missing:
 
-- `name`, `baseUrl` (e.g. `http://localhost:3000`, check the dev server is running), `language` of the report (`en` or `es`).
+- `name`, `baseUrl` (check the dev server is running; the `preflight` address must match), `language` of the report (`en` or `es`).
 - `visitorIntro`: what a visitor knows on arrival, kept vague. `productContext`: what the product is and its declared audience. `focus`: what the user said they most want reviewed (question A).
-- Who visits: edit `archetypes.mjs` for this product (groups, ages, languages, devices, goals, worries, quirks). Include some people **outside** the target audience (`fit: "fuera"`) and **one** sceptic (the only archetype with a high `finePrint`, e.g. 0.9; everyone else keeps the low default). Give the others first-impression worries (too serious, not for my age, asks too much, looks unfinished, slow) instead of "reads the privacy policy". The text lists are written in the project's language.
-- `auth` (accounts per role from question C, and `account` on archetypes that need a specific one), `groups` (readable group names), `a11y` counts (e.g. `{ "screenreader": 1, "keyboard": 1, "lowvision": 1, "motor": 1 }`), `milestones` for the funnel (pricing seen, sign-up opened, form submitted…), `simulate` rules for the forms the site really has, `hideSelectors` for dev overlays.
+- `goals`: 3-6 things people come to do on **this** site. The catalog's groups are about people, not products, so without `goals` their visits are generic. A group can have its own.
+- `audience`: adjust each group to the product (`goals`, `concerns`, `background`, `quirk`…, in the project's language). Worries should be about first impression, tone, effort and trust (too serious, not for my age, asks too much, looks unfinished), not about reading policies. A group of your own needs `id` and `label`:
+
+```json
+"goals": ["find a gift under 30 euros", "see how long delivery takes"],
+"audience": [
+  { "group": "teens", "share": 4, "personality": ["impatient", "makes jokes about everything"] },
+  { "id": "padel", "label": "Padel players", "share": 2, "age": [25, 50], "concerns": ["that they do not have my size"], "background": ["You play twice a week."] }
+],
+"people": [{ "name": "Paqui", "group": "seniors", "age": 68, "device": "mobile", "personality": ["insecure", "only trusts what her niece recommends"] }]
+```
+
+- `auth` (accounts per role from question C, and `account` on groups or people that need a specific one), `a11y` counts (e.g. `{ "screenreader": 1, "keyboard": 1, "lowvision": 1, "motor": 1 }`), `milestones` for the funnel (pricing seen, sign-up opened, form submitted…), `simulate` rules for the forms the site really has, `hideSelectors` for dev overlays.
+- An older project may define its visitors in `archetypes.mjs`; it keeps working. Use that file **or** `audience`, not both.
 - Start small: **10–15 people** total for a first run, or the number the user chose in question D (pilot first). Full reference: `$FARM_ROOT/docs/CONFIG.md`.
 
 ## 4. Check, preview, pilot
@@ -96,6 +118,14 @@ node "$FARM_ROOT/bin/farm.mjs" check   ./agent-farm/<short-name>   # server up, 
 node "$FARM_ROOT/bin/farm.mjs" profiles ./agent-farm/<short-name>  # preview the personas (free)
 node "$FARM_ROOT/bin/farm.mjs" pilot   ./agent-farm/<short-name> --n 4 --concurrency 2   # real, small; prints a projection
 ```
+
+**After `profiles`, introduce the bots to the user** in a short table (name, age, group, personality, what they came for) and ask if they want to change any **before** spending on the pilot. Changes go in `tweaks`, by name; then show the result again:
+
+```json
+"tweaks": { "Marta Soler": { "personality": ["curious", "compares everything with TikTok"], "goal": "find out if her class can use it" } }
+```
+
+The same people come back every time (fixed seed), so before/after comparisons are fair. Changing the shares or the groups can change who is in; if a tweak no longer matches anybody, the farm warns.
 
 The default brain is `claude -p` with the Claude the user is already logged into: no key needed, and it counts against their usage like any other Claude use. `FARM_BACKEND=mock` runs the whole pipeline for free with canned answers (useful to verify the setup); `FARM_BACKEND=anthropic-api` needs their own key and prices (see the README).
 
@@ -114,4 +144,24 @@ A run can be resumed with the same `--run`, and stopped by creating a `STOP` fil
 
 ## 7. Hand the results back
 
-Open or send `informe.html`, and summarise for the user: the verdict, the P0/P1 priorities with their reach (how many people, which types), the quick wins, and what works. Then **verify the top findings in the real site** before suggesting code changes, and offer to fix them. Say which accounts/roles were covered and which areas were not reachable (no account for that role, expired session). Say that the agents behave like real visitors (most never open the legal pages, some leave after the first screen), so findings about the privacy policy only come from the few who read it. Say plainly what the study cannot tell: the people are simulated, so it finds failures and confusion fast but does not measure real purchase intent or replace tests with real users.
+Open or send `informe.html`, and summarise for the user: the verdict, the P0/P1 priorities with their reach (how many people, which types), the quick wins, and what works. Then **verify the top findings in the real site** before suggesting code changes, and offer to fix them. Say which accounts/roles were covered and which areas were not reachable (no account for that role, expired session). Say that the agents behave like real visitors (most never open the legal pages, some leave after the first screen), so findings about the privacy policy only come from the few who read it. If the report has a table by personality, use it to explain *why* people left (e.g. only the impatient ones), and remember that groups of 1-2 people prove nothing. Say plainly what the study cannot tell: the people are simulated, so it finds failures and confusion fast but does not measure real purchase intent or replace tests with real users.
+
+## 8. Metrics: what it costs and whether the site is getting better
+
+Both are free (they read past runs) and also leave a Markdown file in the runs folder:
+
+```bash
+node "$FARM_ROOT/bin/farm.mjs" stats   ./agent-farm/<short-name>                                # history: cost, minutes, problems, scores
+node "$FARM_ROOT/bin/farm.mjs" compare ./agent-farm/<short-name> --before first --after fixed   # what changed between two runs
+```
+
+- **Before proposing N and a budget**, look at `stats` if there are past runs: real cost and minutes per agent of *this* site beat the generic guide of section 5.
+- **After the user fixes something**, offer to repeat the run with a new `--run` name and the **same audience, seed, N and model**, and compare. If any of those change, the people change and there is little left to compare. The repeat costs about the same as the first run: ask before spending.
+- When you explain a comparison, start with what the browser measures (problems gone and new): it does not depend on opinions. Then the opinions, always with the number of people. **Do not present a small difference as an improvement**: agents do not answer the same way twice.
+- Runs marked as mock have canned answers: never draw conclusions from them.
+
+## 9. Leave it ready for next time
+
+- Suggest committing `agent-farm/<short-name>/` (without `runs/`): next time, or for a teammate, the skill starts from that setup.
+- If the user wrote a group that would be useful elsewhere, offer to save it: `node "$FARM_ROOT/bin/farm.mjs" share ./agent-farm/<short-name> --group <id>`. It goes to their library and any project can use it by its id. Never save anything there without asking.
+- Preferences they repeat (language, models, budget, N and concurrency) can go in the library's `defaults`. Addresses, accounts and permissions cannot: they belong to each project. For a team, put the library file in a repo and point to it with `"library": "../shared/farm-library.json"`. Format: `$FARM_ROOT/docs/CONFIG.md`.

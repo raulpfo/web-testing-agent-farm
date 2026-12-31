@@ -50,7 +50,8 @@ export async function runAgent({ browser, sessions = new Map(), agent: a, projec
   const dir = path.join(runDir, "agents", a.id);
   fs.mkdirSync(path.join(dir, "shots"), { recursive: true });
   const events = [];
-  const usage = { calls: 0, input: 0, output: 0, cost: 0 };
+  const usage = { calls: 0, input: 0, output: 0, cost: 0, llmMs: 0 }; // llmMs: time waiting for the model; the rest of durationMs is the browser
+  const ask = async (q) => { const t = Date.now(); try { return await askJson(q); } finally { usage.llmMs += Date.now() - t; } };
   const t0 = Date.now();
   const result = { id: a.id, persona: a, status: "ok", steps: [], verdict: null, finalFindings: [], events, usage, startedAt: new Date().toISOString() };
   const context = await makeContext(browser, a, project, a.account ? sessions.get(a.account) : null);
@@ -98,7 +99,7 @@ export async function runAgent({ browser, sessions = new Map(), agent: a, projec
       pendingNote = "";
 
       let out;
-      try { out = await askJson({ system: SYSTEM, prompt: user, model }); }
+      try { out = await ask({ system: SYSTEM, prompt: user, model }); }
       catch (e) { result.status = "error-llm"; result.error = String(e.message ?? e); break; }
       addUsage(out.usage);
       const j = out.json;
@@ -163,7 +164,7 @@ export async function runAgent({ browser, sessions = new Map(), agent: a, projec
     const stepsText = result.steps.map((s) => `${s.n}. ${s.path} — «${s.reaction}» ${s.findings.length ? A.stepsFindingsLabel + ": " + s.findings.map((f) => `[${f.tipo}/${f.gravedad}] ${f.texto}`).join(" | ") : ""}`).join("\n");
     const debrief = A.debrief({ persona: A.personaCard(a, project), stepsText, noSteps: A.debriefNoSteps });
     try {
-      const out = await askJson({ system: DEBRIEF_SYSTEM, prompt: debrief, model });
+      const out = await ask({ system: DEBRIEF_SYSTEM, prompt: debrief, model });
       addUsage(out.usage);
       result.verdict = out.json.veredicto ?? null;
       result.finalFindings = normFindings(out.json.hallazgos_finales);

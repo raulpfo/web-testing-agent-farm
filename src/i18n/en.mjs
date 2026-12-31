@@ -80,6 +80,7 @@ Reply ONLY with a JSON object, no text around it:
         `What you are looking for: ${a.goal}.`,
         `What worries you most: ${a.concerns.join("; ")}.`,
         `Quirks: ${a.quirk}`,
+        ...(a.personality?.length ? [this.personality(a.personality)] : []),
         a.readsFinePrint ? "Fine print: you are the kind of person who reads the privacy policy or the terms before giving your data." : "Fine print: you do NOT read privacy policies or terms and conditions (almost nobody does); you only open them if something makes you really distrust the site.",
       ];
       if (a.a11y) lines.push(`Accessibility need — ${a.a11y.label}: ${a.a11y.note}`);
@@ -89,6 +90,8 @@ Reply ONLY with a JSON object, no text around it:
       else lines.push(`If you decide to sign up or log in, use: email ${a.email} and password ${a.password} (fictitious data).`);
       return lines.join("\n");
     },
+    customPerson: "Custom character",
+    personality: (list) => `Personality: ${list.map((t) => (t.id && t.note ? `${t.label}. ${t.note}` : t.note || t.label)).join(" ")} Let it show in what you do, what you notice and how you say it.`,
     historyEmpty: "(this is your first screen)",
     historyLine: (h) => `${h.n}. ${h.where} → ${h.did}${h.note ? ` (${h.note})` : ""}. «${h.reaction}»`,
     turn: ({ persona, n, maxSteps, history, note, screen }) => [
@@ -168,7 +171,7 @@ Reply ONLY with a JSON object, no text around it:
     decimal: ".",
     fit: { primario: "target audience", secundario: "secondary audience", fuera: "outside the target audience" },
     ageBands: ["under 18", "18-24", "25-39", "40-59", "60 or older"],
-    dims: { group: "Profile type", fit: "Fit with the target audience", device: "Device", language: "Language", a11y: "Accessibility", age: "Age", archetype: "Archetype" },
+    dims: { group: "Profile type", fit: "Fit with the target audience", device: "Device", language: "Language", a11y: "Accessibility", age: "Age", archetype: "Archetype", personality: "Personality" },
     deviceNames: { mobile: "Phone", tablet: "Tablet", desktop: "Computer" },
     langNames,
     noA11y: "No declared need",
@@ -248,5 +251,29 @@ Reply ONLY with a JSON object, no text around it:
     targetsRow: (e) => `${e.path} — up to ${e.max} controls <44 px (${e.agents} agents)`,
     unnamedRow: (e) => `${e.path} — up to ${e.max} (${e.agents} agents)`,
     runNote: (runId, date) => `Run \`${runId}\` · generated ${date}`,
+  },
+
+  // ───────────────────────── Usage metrics (farm stats / farm compare)
+  metrics: {
+    history: {
+      title: (name) => `Farm history: ${name}`, empty: "This project has no runs yet.", mock: "mock",
+      cols: ["Run", "Date", "Agents completed", "Minutes", "Seconds per agent", "Time waiting for the model", "Agents (USD)", "Report (USD)", "Total (USD)", "Problems", "Severe", "Would return (0-10)", "Would recommend (0-10)", "Understands it", "Leaves"],
+      total: (t) => `In total, without the mock ones: **${t.runs}** runs, **${t.agents}** agents, **${t.cost} USD** and **${t.minutes}** minutes of agents.`,
+      reportShare: (p) => `The report is **${p}** of the cost of the runs that have one.`,
+      notes: ["The cost is the API equivalent. With a Claude subscription it is not billed separately, but it counts towards your limits.", "\"Problems\" counts every remark of every agent, repeated ones included: more agents give a larger number.", "\"–\" is something that run did not save."],
+    },
+    compare: {
+      title: (name, a, b) => `${name}: ${a} → ${b}`,
+      changedSetup: "The two runs did not use the same model: part of the difference in opinions may come from that.",
+      measured: "What the browser measures", measuredNote: (n) => `Accessibility (axe), console errors and failed requests, only on pages that both runs visited with the same kind of screen. This is the most reliable part. Unchanged: ${n}.`,
+      fixed: "No longer there", appeared: "New", none: "None.", more: (n) => `- … and ${n} more.`,
+      notCompared: (p) => `Not compared, because only one of the runs visited them: ${p}.`,
+      people: (n) => `What the same ${n} people think`, noPairs: "Nobody is in both runs. To compare, repeat with the same audience, seed and number of agents.",
+      cols: ["", "Before", "After", "Better", "Worse", "Same"],
+      rows: { back: "Would return (0-10)", reco: "Would recommend (0-10)", gets: "Understands it", leave: "Leaves", severe: "Severe problems per person" },
+      few: (n) => `These are only ${n} people: take it as a hint, not a conclusion.`,
+      unpaired: (a, b) => `Left out for having no counterpart or no final verdict: ${a} of the first run and ${b} of the second.`,
+      noise: "Agents do not answer the same way twice even if the site does not change: a small difference in opinions means nothing.",
+    },
   },
 };

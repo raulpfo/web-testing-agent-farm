@@ -9,6 +9,9 @@ import { preflight } from "../src/preflight.mjs";
 import { runFarm, loadResults } from "../src/runner.mjs";
 import { totals, setPricing } from "../src/llm.mjs";
 import { loadProject, initProject, listProjects } from "../src/project.mjs";
+import { loadCatalog, shareGroup, userLibraryFile } from "../src/audience.mjs";
+import { getText } from "../src/i18n/index.mjs";
+import { compareRuns, history, renderComparison, renderHistory } from "../src/metrics.mjs";
 import { assignAccounts, authenticate, hasAuth } from "../src/auth.mjs";
 import { chromium } from "playwright";
 
@@ -19,34 +22,66 @@ const fail = (msg, code = 1) => { console.error(msg); process.exit(code); };
 
 const HELP = `Agent farm — simulated people browse your website with Playwright and produce a joint UX analysis.
 
-  init     <name> [--dir <folder>]               create <folder>/<name> (default ./projects/<name>) from the example project
+  init     <name> [--dir <folder>] [--url <url>] [--lang es] [--audience teens:4,parents:2:secundario]
+                                                 create <folder>/<name> (default ./projects/<name>); --template demo copies the example
+  catalog  [<project>] [--lang es]               population groups and personalities to choose from (built-in + your library)
+  share    <project> --group <id> [--force]      save a group of this project in your library, to use it in any project
   list                                           show the available projects
   check    <project>                             safety pre-flight (server up, right database, brain available)
-  profiles <project>                             generate and show the personas (no browser, no cost)
+  profiles <project> [--n 10]                    generate and show the personas (no browser, no cost)
   pilot    <project> [--n 6] [--concurrency 3]   small run + time and cost estimate for the full run
   run      <project> [--n 100] [--concurrency 6] [--budget 5] [--run <id>] [--only a001,a002] [--steps 14]
   report   <project> --run <id> [--no-llm]       joint analysis: HTML + Markdown + CSV + screenshots
+  stats    <project> [--json]                    every run so far: cost, minutes, findings and scores (free)
+  compare  <project> --before <id> --after <id> [--json]   what changed between two runs, with the same people (free)
 
 <project> is a name (looked up in ./projects, then ./examples) or a path to a project folder.
-Env: FARM_BACKEND=claude-cli (default) | anthropic-api | mock   ·   FARM_RUNS_DIR=<where runs are saved>   ·   FARM_EFFORT=low|medium|high`;
+Env: FARM_BACKEND=claude-cli (default) | anthropic-api | mock   ·   FARM_RUNS_DIR=<where runs are saved>   ·   FARM_LIBRARY=<your library.json>   ·   FARM_EFFORT=low|medium|high`;
 
 if (!cmd || cmd === "help" || cmd === "--help") { console.log(HELP); process.exit(0); }
 if (cmd === "list") { console.log(listProjects(root).join("\n") || "(no projects yet: node bin/farm.mjs init my-site)"); process.exit(0); }
 if (cmd === "init") {
   if (!projectRef) fail("Usage: node bin/farm.mjs init <name>");
-  try { const target = opt("dir", null);
-    const dir = initProject(root, projectRef, { dir: typeof target === "string" ? target : null }); console.log(`Created ${dir}\nNext: edit project.json (baseUrl, name, visitorIntro…) and archetypes.mjs, then:\n  node bin/farm.mjs check ${dir}\n  node bin/farm.mjs pilot ${dir} --n 6`); }
+  const text = (name) => { const v = opt(name, null); return typeof v === "string" ? v : null; };
+  try { const dir = initProject(root, projectRef, { dir: text("dir"), url: text("url"), language: text("lang"), audience: text("audience"), template: text("template") });
+    console.log(`Created ${dir}\nNext: edit project.json (baseUrl, name, visitorIntro, audience…; see the groups with: node bin/farm.mjs catalog), then:\n  node bin/farm.mjs profiles ${dir}\n  node bin/farm.mjs check ${dir}\n  node bin/farm.mjs pilot ${dir} --n 6`); }
   catch (e) { fail(e.message); }
+  process.exit(0);
+}
+if (cmd === "catalog") {
+  try {
+    const own = projectRef && !projectRef.startsWith("--") ? await loadProject(root, projectRef) : null;
+    const args = process.argv.slice(3), asked = args.includes("--lang") ? args[args.indexOf("--lang") + 1] : null;
+    const cat = own?.catalog ?? loadCatalog();
+    const T = getText(asked ?? own?.project.language ?? cat.defaults.language), tr = (v) => (v && typeof v === "object" ? v[T.code] ?? v.en ?? Object.values(v)[0] : v);
+    const from = (kind, id) => (cat.source[`${kind}/${id}`] === "built-in" ? "" : `  (${cat.source[`${kind}/${id}`]})`);
+    console.log("Population groups (audience):");
+    for (const [id, g] of Object.entries(cat.population)) console.log(`  ${id.padEnd(16)} ${tr(g.label) ?? id}${g.age ? ` · ${g.age.join("-")}` : ""}${from("population", id)}`);
+    console.log("\nPersonalities (personality):");
+    for (const [id, t] of Object.entries(cat.personalities)) console.log(`  ${id.padEnd(16)} ${tr(t.label) ?? id}: ${tr(t.note) ?? ""}${from("personalities", id)}`);
+    console.log(`\nYour library: ${userLibraryFile()}${fs.existsSync(userLibraryFile()) ? "" : " (not created yet)"}`);
+  } catch (e) { fail(e.message); }
   process.exit(0);
 }
 if (!projectRef) fail(HELP);
 
 let loaded;
 try { loaded = await loadProject(root, projectRef); } catch (e) { fail(e.message); }
-const { project, projectDir, archetypes, a11yProfiles } = loaded;
+const { project, projectDir, archetypes, a11yProfiles, people, tweaks, catalog } = loaded;
+if (cmd === "share") {
+  const id = opt("group", null);
+  if (typeof id !== "string") fail("Usage: node bin/farm.mjs share <project> --group <id>");
+  try { console.log(`Saved "${id}" in ${shareGroup({ project, cat: catalog, id, force: opt("force", false) === true })}\nUse it in any project: "audience": [{ "group": "${id}" }]`); } catch (e) { fail(e.message); }
+  process.exit(0);
+}
 setPricing(project.pricing);
 const seed = Number(opt("seed", project.seed ?? 20261220));
-const allProfiles = assignAccounts(generateProfiles({ archetypes, a11yProfiles, seed, testData: project.testData }), project, archetypes);
+// With "audience" the farm has as many people as you ask for; with archetypes.mjs, as many as its counts add up to.
+const total = Number(cmd === "pilot" ? opt("target", project.defaults.n) : opt("n", project.defaults.n));
+let allProfiles;
+try { allProfiles = assignAccounts(generateProfiles({ archetypes, a11yProfiles, seed, testData: project.testData, total, cast: people, tweaks, a11yCatalog: getText(project.language).a11yProfiles }), project, archetypes); } catch (e) { fail(e.message); }
+const lost = Object.keys(tweaks).filter((name) => !allProfiles.some((p) => p.name === name && !p.handmade));
+if (lost.length) console.error(`Warning: "tweaks" for ${lost.join(", ")} not applied: nobody has that name among these ${allProfiles.length} people (see their names with the "profiles" command).`);
 const runsBase = process.env.FARM_RUNS_DIR ? path.resolve(process.env.FARM_RUNS_DIR) : path.join(root, "runs");
 const runsDir = path.join(runsBase, project.id);
 const stamp = () => new Date().toISOString().replace(/[-:]/g, "").slice(0, 13);
@@ -93,7 +128,9 @@ else if (cmd === "profiles") {
   fs.mkdirSync(runsDir, { recursive: true });
   fs.writeFileSync(path.join(runsDir, "profiles.json"), JSON.stringify(allProfiles, null, 1));
   console.log(JSON.stringify(distribution(allProfiles), null, 1));
-  for (const p of allProfiles.slice(0, 5)) console.log(`\n${p.id} ${p.name} (${p.age}) ${p.archetypeLabel} · ${p.lang} · ${p.device}${p.a11y ? " · " + p.a11y.label : ""}${p.account ? " · account: " + p.account : ""}\n  goal: ${p.goal}\n  worries: ${p.concerns.join("; ")}`);
+  const shown = allProfiles.slice(0, 20);
+  for (const p of shown) console.log(`\n${p.id} ${p.name} (${p.age}) ${p.archetypeLabel} · ${p.lang} · ${p.device}${p.handmade ? " · written by hand" : ""}${p.a11y ? " · " + p.a11y.label : ""}${p.account ? " · account: " + p.account : ""}\n  goal: ${p.goal}\n  worries: ${p.concerns.join("; ")}${p.personality?.length ? `\n  personality: ${p.personality.map((t) => t.label).join(" + ")}` : ""}`);
+  if (allProfiles.length > shown.length) console.log(`\n… and ${allProfiles.length - shown.length} more in ${path.join(runsDir, "profiles.json")}`);
 }
 
 else if (cmd === "pilot") {
@@ -153,6 +190,29 @@ else if (cmd === "report") {
   if (!noLlm) await requireBrain();
   const out = await buildReport({ project, projectDir, runDir, model: project.analysisModel, skipLlm: noLlm });
   console.log(`Report ready:\n  ${out.html}\n  ${out.md}\nAnalysis usage: ${totals.calls} calls, ${totals.costUsd.toFixed(3)} USD`);
+}
+
+else if (cmd === "stats") {
+  const runs = history(runsDir);
+  if (opt("json", false) === true) console.log(JSON.stringify(runs, null, 1));
+  else {
+    const md = renderHistory(project.name, runs, project.language);
+    console.log(md);
+    if (runs.length) { const f = path.join(runsDir, "historial.md"); fs.writeFileSync(f, md + "\n"); console.error(`\nSaved in ${f}`); }
+  }
+}
+
+else if (cmd === "compare") {
+  const [before, after] = ["before", "after"].map((k) => opt(k, null));
+  if (typeof before !== "string" || typeof after !== "string") fail("Usage: node bin/farm.mjs compare <project> --before <run> --after <run>   (see the runs with: stats)");
+  let c;
+  try { c = compareRuns(path.join(runsDir, before), path.join(runsDir, after)); } catch (e) { fail(e.message); }
+  if (opt("json", false) === true) console.log(JSON.stringify(c, null, 1));
+  else {
+    const md = renderComparison(project.name, c, project.language), f = path.join(runsDir, after, `comparacion-${before}.md`);
+    fs.writeFileSync(f, md + "\n");
+    console.log(md); console.error(`\nSaved in ${f}`);
+  }
 }
 else fail(`Unknown command: ${cmd}\n\n${HELP}`);
 

@@ -6,6 +6,7 @@ import { askJson, totals } from "./llm.mjs";
 import { loadResults } from "./runner.mjs";
 import { getText } from "./i18n/index.mjs";
 import { groupLabel, langRegex } from "./project.mjs";
+import { abandoned, isProblem, recordUsage } from "./metrics.mjs";
 
 const avg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const pct = (a, b) => (b ? Math.round((100 * a) / b) + " %" : "–");
@@ -27,6 +28,7 @@ export async function buildReport({ project, projectDir, runDir, model, skipLlm 
   const langRe = langRegex(project);
   const ageBand = (p) => (p.age < 18 ? R.ageBands[0] : p.age < 25 ? R.ageBands[1] : p.age < 40 ? R.ageBands[2] : p.age < 60 ? R.ageBands[3] : R.ageBands[4]);
 
+  const started = Date.now();
   const results = loadResults(runDir);
   if (!results.length) throw new Error("No results in " + runDir);
   const outDir = path.join(runDir, "informe");
@@ -54,10 +56,11 @@ export async function buildReport({ project, projectDir, runDir, model, skipLlm 
     a11y: (p) => (p.a11y ? p.a11y.label : R.noA11y),
     age: ageBand,
     archetype: (p) => p.archetypeLabel,
+    ...(results.some((r) => r.persona.personality?.length) ? { personality: (p) => p.personality?.map((t) => t.label).join(" + ") || "–" } : {}),
   };
   function statsFor(list) {
     const v = list.filter((r) => r.verdict);
-    const sevCount = (r) => findings.filter((f) => f.agent === r.id && f.tipo !== "positivo" && f.tipo !== "idea" && f.gravedad >= 3).length;
+    const sevCount = (r) => findings.filter((f) => f.agent === r.id && isProblem(f) && f.gravedad >= 3).length;
     return {
       n: list.length,
       volveria: avg(v.map((r) => Number(r.verdict.volveria)).filter(Number.isFinite)),
@@ -65,7 +68,7 @@ export async function buildReport({ project, projectDir, runDir, model, skipLlm 
       entiende: pct(v.filter((r) => r.verdict.entendio_que_es === "si").length, v.length),
       entiendeAMedias: pct(v.filter((r) => r.verdict.entendio_que_es === "a-medias").length, v.length),
       pagaria: pct(v.filter((r) => r.verdict.pagaria === "si").length, v.filter((r) => r.verdict.pagaria !== "no-aplica").length),
-      abandona: pct(v.filter((r) => r.verdict.abandono && !/^no\b/i.test(String(r.verdict.abandono))).length, v.length),
+      abandona: pct(v.filter(abandoned).length, v.length),
       graves: avg(list.map(sevCount)),
       pasos: avg(list.map((r) => r.steps.length)),
     };
@@ -174,6 +177,8 @@ export async function buildReport({ project, projectDir, runDir, model, skipLlm 
     try { synth = (await askJson({ system, prompt, model, effort: "medium", timeoutMs: 600_000 })).json; synth.segmentos = segSummaries; }
     catch (e) { synth = { error: String(e.message ?? e), segmentos: segSummaries }; }
   }
+
+  if (!skipLlm) recordUsage(runDir, { phase: "report", model, seconds: (Date.now() - started) / 1000, totals });
 
   // ───────────── 4. Resolve the evidence of each priority
   const themeById = Object.fromEntries(themes.map((t) => [t.id, t]));

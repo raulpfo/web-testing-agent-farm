@@ -2,7 +2,8 @@
 //
 // A project is a folder with:
 //   project.json    required   what to test and how (see docs/CONFIG.md)
-//   archetypes.mjs  required   the kinds of people that visit it
+//                              and who visits it ("audience", see src/audience.mjs)
+//   archetypes.mjs  optional   the kinds of people that visit it, as code (instead of "audience")
 //   guard.mjs       optional   custom code that answers requests instead of the server (see docs/CONFIG.md → "Safety")
 //
 // `farm <command> <project>` accepts a project NAME (looked up in ./projects, then ./examples) or a PATH to a project folder.
@@ -11,6 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getText } from "./i18n/index.mjs";
 import { validateAuth } from "./auth.mjs";
+import { loadCatalog, resolveAudience } from "./audience.mjs";
 
 export const DEFAULTS = {
   entryPath: "/",
@@ -88,26 +90,33 @@ export function validateProject(p) {
   if (errs.length) throw new Error("Invalid project.json:\n- " + errs.join("\n- "));
 }
 
-/** Loads project.json (with defaults, ${ENV} substitution and validation) and the project's archetypes. */
+/** Loads project.json (with the library's defaults, ${ENV} substitution and validation) and resolves who visits the site. */
 export async function loadProject(root, ref, env = process.env) {
   const projectDir = resolveProjectDir(root, ref);
   const raw = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
   const cfg = interpolate(raw, env, projectDir);
+  const catalog = loadCatalog({ library: cfg.library, projectDir, env });
   const project = {
-    ...DEFAULTS, ...cfg,
+    ...DEFAULTS, ...catalog.defaults, ...cfg,
     id: cfg.id ?? path.basename(projectDir),
     testData: { ...DEFAULTS.testData, ...(cfg.testData ?? {}) },
-    defaults: { ...DEFAULTS.defaults, ...(cfg.defaults ?? {}) },
+    defaults: { ...DEFAULTS.defaults, ...catalog.defaults.defaults, ...(cfg.defaults ?? {}) },
   };
   project.allowedOrigins ??= project.baseUrl ? [safeOrigin(project.baseUrl)] : [];
   validateProject(project);
   // Relative paths inside the project (guard module, env files) are relative to the project folder.
   project.preflight = (project.preflight ?? []).map((c) => (c.path ? { ...c, path: path.resolve(projectDir, c.path.replace(/^~(?=$|\/)/, process.env.HOME ?? "~")) } : c));
   const archFile = path.join(projectDir, "archetypes.mjs");
-  if (!fs.existsSync(archFile)) throw new Error(`Missing ${archFile} (the kinds of people that visit the site).`);
-  const mod = await import(pathToFileURL(archFile).href);
-  if (!Array.isArray(mod.archetypes) || !mod.archetypes.length) throw new Error(`${archFile} must export a non-empty "archetypes" array.`);
-  return { project, projectDir, archetypes: mod.archetypes, a11yProfiles: mod.a11yProfiles ?? defaultA11yProfiles(project) };
+  let mod = {};
+  if (fs.existsSync(archFile)) {
+    mod = await import(pathToFileURL(archFile).href);
+    if (mod.archetypes !== undefined && (!Array.isArray(mod.archetypes) || !mod.archetypes.length)) throw new Error(`${archFile}: "archetypes" must be a non-empty array.`);
+    if (mod.archetypes && project.audience) throw new Error(`Two definitions of who visits the site: "audience" in project.json and "archetypes" in ${archFile}. Keep only one.`);
+  }
+  if (!mod.archetypes && !project.audience && !project.people?.length) throw new Error('Nobody visits the site yet: add "audience" to project.json (see the groups with: node bin/farm.mjs catalog).');
+  const { archetypes, people, tweaks, groups } = resolveAudience(project, catalog, mod.archetypes);
+  project.groups = { ...groups, ...project.groups };
+  return { project, projectDir, catalog, archetypes, people, tweaks, a11yProfiles: mod.a11yProfiles ?? defaultA11yProfiles(project) };
 }
 
 /** Accessibility needs from the language pack, with the counts chosen in project.json → "a11y" ({ "screenreader": 2, … }). */
@@ -132,18 +141,47 @@ export function langRegex(project) {
   return new RegExp(`^/(${langs.join("|")})(/|$)`);
 }
 
-/** `farm init <name> [--dir <folder>]`: copies the example project into <folder>/<name> (default: ./projects/<name>). */
-export function initProject(root, name, { template = "demo", dir = null } = {}) {
+/** "teens:4,seniors:2:fuera" → audience entries (group:share:fit; share and fit are optional). */
+export function parseAudience(text) {
+  return String(text).split(",").map((x) => x.trim()).filter(Boolean).map((x) => {
+    const [group, share, fit] = x.split(":").map((y) => y.trim());
+    return { group, share: share ? Number(share) : 1, fit: fit || "primario" };
+  });
+}
+
+const STARTER_AUDIENCE = "young-adults:3,parents:2,professionals:2,seniors:2:secundario,skeptics:1:secundario";
+
+/** `farm init <name> [--dir <folder>]`: creates <folder>/<name> (default: ./projects/<name>), neutral, or a copy of an example with `template`. */
+export function initProject(root, name, { template = null, dir = null, url = null, language = null, audience = null, env = process.env } = {}) {
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) throw new Error("Project names may only contain letters, numbers, dots, dashes and underscores.");
-  const from = path.join(root, "examples", template);
   const parent = dir ? path.resolve(dir) : path.join(root, "projects");
   const to = path.join(parent, name);
   if (fs.existsSync(to)) throw new Error(`${to} already exists.`);
-  fs.mkdirSync(parent, { recursive: true });
-  fs.cpSync(from, to, { recursive: true });
   const file = path.join(to, "project.json");
-  const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
-  cfg.id = name; cfg.name = name;
+  if (template) {
+    const from = path.join(root, "examples", template);
+    if (!fs.existsSync(path.join(from, "project.json"))) throw new Error(`There is no example called "${template}".`);
+    fs.mkdirSync(parent, { recursive: true });
+    fs.cpSync(from, to, { recursive: true });
+    const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify({ ...cfg, id: name, name }, null, 2) + "\n");
+    return to;
+  }
+  const catalog = loadCatalog({ env });
+  const baseUrl = url ?? "http://localhost:3000";
+  const cfg = {
+    id: name, name, baseUrl, entryPath: "/", language: "en",
+    visitorIntro: "", productContext: "", focus: [],
+    audience: parseAudience(audience ?? STARTER_AUDIENCE), people: [], tweaks: {},
+    a11y: { screenreader: 1, keyboard: 1, lowvision: 1, motor: 1 },
+    milestones: [], writes: "simulate", simulate: [], hideSelectors: [],
+    preflight: [{ type: "http", url: baseUrl }],
+    defaults: { n: 10, concurrency: 3, budgetUsd: 2 },
+  };
+  for (const k of Object.keys(catalog.defaults)) delete cfg[k]; // your library decides these for every project; write one here only to override it
+  if (language) cfg.language = language;
+  resolveAudience({ ...DEFAULTS, ...catalog.defaults, ...cfg }, catalog); // a wrong group fails here, before anything is written
+  fs.mkdirSync(to, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + "\n");
   return to;
 }
