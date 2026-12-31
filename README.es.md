@@ -4,17 +4,18 @@
 
 La granja crea un conjunto de personas (una estudiante con prisa, un periodista escéptico, una profesora jubilada desde el móvil, un usuario de lector de pantalla, alguien con mala conexión…). Cada una abre tu web en su propio navegador de Playwright, mira la página, decide qué hacer como lo haría esa persona y anota lo que va mal. Al final, un modelo analista junta todos los hallazgos en un único informe priorizado.
 
-Funciona con **cualquier web** (la tuya, en local o en preproducción). Un proyecto = una carpeta con un `project.json` y una lista de arquetipos de persona.
+Funciona con **cualquier web** (la tuya, en local o en preproducción). Un proyecto = una carpeta con un `project.json` que dice qué probar y quién la visita.
 
 > 🇬🇧 [Read in English](README.md)
 
 ## Qué obtienes
 
-- **N personas reproducibles** (semilla fija) a partir de tus arquetipos: edad, idioma, dispositivo, nivel técnico, paciencia, objetivo, preocupaciones, manías y necesidades de accesibilidad transversales.
+- **N personas reproducibles** (semilla fija) a partir de los grupos de población que elijas: edad, personalidad, idioma, dispositivo, nivel técnico, paciencia, objetivo, preocupaciones, manías y necesidades de accesibilidad transversales.
+- **Tu público en pocas líneas**: diez grupos de población para elegir (adolescentes, familias, mayores, pequeños negocios…), diez personalidades, tus propios grupos, personajes escritos a mano y una biblioteca personal para reutilizarlos en todos tus proyectos.
 - **Un navegador real por persona**: móvil emulado, idioma del navegador, modo oscuro, 3G lento, zoom 200 % / 400 %, «reducir movimiento», solo teclado, vista de lector de pantalla.
 - **Un bucle mirar → pensar → actuar**: el agente ve el texto de la página y los elementos pulsables numerados, elige una acción, anota hallazgos (fallo, confusión, accesibilidad, contenido, confianza, rendimiento, móvil, positivo, idea; gravedad 1-4) y al final dice si entendió el producto, si volvería, si lo recomendaría o pagaría, y por qué se fue.
 - **Medidas automáticas en cada página**: axe-core (WCAG), errores de consola y de red, desbordamiento horizontal, objetivos táctiles pequeños, controles sin nombre, imágenes sin alt, texto diminuto, tiempos de carga.
-- **Un informe conjunto**: prioridades P0-P3 con alcance («7 de 100 personas, sobre todo en móvil»), recomendación, evidencias y capturas; resultados por tipo de perfil, dispositivo, idioma, edad y accesibilidad; embudo de conversión; citas. Archivos: `informe.html`, `informe.md`, `hallazgos.csv`, `agentes.csv`, `datos.json`.
+- **Un informe conjunto**: prioridades P0-P3 con alcance («7 de 100 personas, sobre todo en móvil»), recomendación, evidencias y capturas; resultados por tipo de perfil, dispositivo, idioma, edad, personalidad y accesibilidad; embudo de conversión; citas. Archivos: `informe.html`, `informe.md`, `hallazgos.csv`, `agentes.csv`, `datos.json`.
 - **Prompts e informe en español o inglés** (`"language"` en `project.json`; añadir un idioma es un solo archivo).
 
 ## Primeros pasos (gratis, 2 minutos)
@@ -39,7 +40,7 @@ Para usar un **cerebro real**, quita `FARM_BACKEND=mock` (ver [El cerebro](#el-c
 
 ## Úsala como skill de Claude (plugin de Claude Code)
 
-El repositorio es también un plugin de Claude Code con una skill. Instálala y pídele a Claude *«prueba mi web con una granja de agentes»*: primero **te pregunta** por tu público, dónde está expuesta la app, cuentas de prueba o claves, y cuántos agentes crear y cuántos ejecutar en paralelo; luego crea el proyecto en **tu** repositorio, lee tu código para escribir las personas, hace las comprobaciones de seguridad y un piloto, **te pregunta antes de gastar**, lanza la granja y te resume el informe.
+El repositorio es también un plugin de Claude Code con una skill. Instálala y pídele a Claude *«prueba mi web con una granja de agentes»*: primero **te pregunta** por tu público (te propone qué grupos de población incluir y te deja dar personalidad a los bots), dónde está expuesta la app, cuentas de prueba o claves, y cuántos agentes crear y cuántos ejecutar en paralelo; luego crea el proyecto en **tu** repositorio, lee tu código para escribir las personas, hace las comprobaciones de seguridad y un piloto, **te pregunta antes de gastar**, lanza la granja y te resume el informe.
 
 ```text
 /plugin marketplace add raulpfo/web-testing-agent-farm
@@ -55,9 +56,10 @@ Tus proyectos y los resultados quedan en tu propio repositorio (`./agent-farm/`)
 ## Probar tu propia web
 
 ```bash
-node bin/farm.mjs init mi-web           # crea ./projects/mi-web desde el ejemplo (privado: git lo ignora)
-$EDITOR projects/mi-web/project.json    # baseUrl, nombre, qué sabe un visitante, hitos…
-$EDITOR projects/mi-web/archetypes.mjs  # quién visita tu web
+node bin/farm.mjs catalog --lang es     # grupos de población y personalidades para elegir
+node bin/farm.mjs init mi-web --lang es --url http://localhost:3000 --audience "teens:4,parents:2:secundario,skeptics:1"
+                                        # crea ./projects/mi-web (privado: git lo ignora)
+$EDITOR projects/mi-web/project.json    # nombre, qué sabe un visitante, objetivos, público, personajes propios, hitos…
 node bin/farm.mjs check mi-web          # comprobaciones de seguridad: web viva, cerebro disponible, base de datos correcta…
 node bin/farm.mjs profiles mi-web       # ver las personas (gratis, sin navegador)
 node bin/farm.mjs pilot mi-web --n 6    # prueba pequeña real + estimación de tiempo y coste de la tanda completa
@@ -66,6 +68,8 @@ node bin/farm.mjs report mi-web --run <id-de-la-ejecución>
 ```
 
 `<proyecto>` también puede ser una **ruta** a una carpeta en cualquier sitio: `node bin/farm.mjs run ../mi-empresa/granja/tienda`.
+
+**Reutilizarla en otros proyectos:** `node bin/farm.mjs share mi-web --group <id>` guarda un grupo en tu biblioteca (`~/.web-testing-agent-farm/library.json`) y cualquier proyecto puede usarlo por su id. En la biblioteca también caben tus personalidades y tus ajustes por defecto (idioma, modelos, presupuesto…).
 
 Una ejecución se puede **reanudar** (mismo `--run`: se saltan los agentes terminados) y **parar** creando un archivo `STOP` dentro de `runs/<proyecto>/<run>/`. Las ejecuciones se guardan en `./runs`, o donde apunte `FARM_RUNS_DIR`.
 
@@ -156,13 +160,19 @@ Otras variables de entorno: `FARM_EFFORT` (`low`|`medium`|`high`, por defecto `l
 
 ## Configuración por proyecto (resumen)
 
-Cada proyecto es una carpeta con `project.json` y `archetypes.mjs` (y, opcionalmente, `guard.mjs`). En `project.json`, cualquier texto admite `${VARIABLE}` o `${VARIABLE:-valor}` para no escribir rutas o direcciones fijas.
+Cada proyecto es una carpeta con `project.json` (y, opcionalmente, `archetypes.mjs`, para definir las personas con código, y `guard.mjs`). En `project.json`, cualquier texto admite `${VARIABLE}` o `${VARIABLE:-valor}` para no escribir rutas o direcciones fijas.
 
 | Campo | Para qué |
 |---|---|
 | `name`, `baseUrl`, `entryPath` | Qué web y por dónde entran. |
 | `language` | Idioma de los prompts y del informe (`en`, `es`). |
 | `visitorIntro`, `productContext` | Lo que sabe una persona al llegar; qué producto es y a quién va dirigido. |
+| `audience` | Los grupos de población y su peso: `[{ "group": "teens", "share": 4 }, { "group": "seniors", "share": 1, "fit": "fuera" }]`. |
+| `personality` | Rasgos para todos los bots o para un grupo: ids del catálogo (`impatient`, `curious`…) o una frase tuya. |
+| `people` | Personajes escritos a mano: `[{ "name": "Paqui", "age": 68, "personality": ["insecure", "solo usa WhatsApp"] }]`. |
+| `tweaks` | Cambios a un bot generado, por su nombre. |
+| `goals` | A qué viene la gente a esta web. |
+| `library` | Biblioteca compartida con tu equipo (además de la tuya). |
 | `groups` | Nombres legibles de los grupos del informe (`{ "alumnos": "Alumnado" }`). |
 | `a11y` | Cuántas personas con cada necesidad de accesibilidad (`{ "screenreader": 2, "keyboard": 2 }`). |
 | `milestones` | Hitos del embudo: por URL, por texto visible, por clic o por petición simulada. |

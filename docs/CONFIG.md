@@ -4,12 +4,12 @@ A project is a folder:
 
 ```
 projects/my-site/
-  project.json      required   what to test and how
-  archetypes.mjs    required   the kinds of people that visit it
+  project.json      required   what to test, how, and who visits it
+  archetypes.mjs    optional   the kinds of people that visit it, as code (instead of "audience")
   guard.mjs         optional   custom code that answers requests instead of your server
 ```
 
-`node bin/farm.mjs init my-site` creates it from [`examples/demo`](../examples/demo). Everything under `projects/` is git-ignored, so your private projects never end up in a public repo. A project may also live anywhere else: pass its path (`node bin/farm.mjs run ../somewhere/my-site`).
+`node bin/farm.mjs init my-site --url http://localhost:3000 --lang en --audience "teens:4,parents:2:secundario"` creates it (`--template demo` copies [`examples/demo`](../examples/demo) instead). Everything under `projects/` is git-ignored, so your private projects never end up in a public repo. A project may also live anywhere else: pass its path (`node bin/farm.mjs run ../somewhere/my-site`).
 
 ## `project.json`
 
@@ -37,6 +37,47 @@ Any string may use `${VAR}` or `${VAR:-default}`, replaced from the environment 
 | `a11y` | none | How many people get each accessibility need: `{ "screenreader": 2, "keyboard": 2, "lowvision": 1, "lowvision400": 1, "motor": 1, "dyslexia": 1, "cognitive": 1, "vestibular": 1 }`. They are spread across groups, only among archetypes with `a11yOk: true`. |
 | `testData` | `{ "emailDomain": "example.com", "password": "Test-Password-2026!" }` | Fictitious data personas type into forms when *they* sign up. Keep a reserved domain (`example.com`). Logged-in agents use the real test accounts of `auth` (below). |
 | `seed` | `20261220` | Seed of the persona generator (override per run with `--seed`). Same seed + same archetypes = same people. |
+
+### Who visits (`audience`, `personality`, `people`, `tweaks`)
+
+```json
+"goals": ["find a gift under 30 euros", "see how long delivery takes"],
+"audience": [
+  "students",
+  { "group": "teens", "share": 4, "personality": ["impatient", "makes jokes about everything"] },
+  { "group": "professionals", "share": 1, "fit": "fuera", "goals": ["buy for the office"] },
+  { "id": "padel", "label": "Padel players", "share": 2, "age": [25, 50], "background": ["You play twice a week."] }
+],
+"people": [{ "name": "Paqui", "group": "seniors", "age": 68, "device": "mobile", "personality": ["insecure", "only trusts what her niece recommends"] }],
+"tweaks": { "Marta Soler": { "personality": "curious", "goal": "find out if her class can use it" } }
+```
+
+| Field | Meaning |
+|---|---|
+| `audience` | Population groups. Each one is an id of the catalog (`node bin/farm.mjs catalog`), an object that picks one with `group` and changes what you want, or a group of your own (`id` + `label`; what you leave out gets neutral values). |
+| `audience[].share` | Its weight in the total (default 1). `--n` / `defaults.n` decides how many people there are, and any number gives a mix with these proportions. Asking for more people adds to the ones there were. |
+| `audience[].fit` | `primario` (default), `secundario` or `fuera` = inside / near / outside your declared audience. |
+| other `audience[]` fields | `age`, `langs`, `devices` (`mobile`, `desktop`), `tech`, `patience`, `finePrint`, `a11yOk`, `account` and the lists `arrival`, `goals`, `concerns`, `background`, `quirk`: same meaning as in [`archetypes.mjs`](#archetypesmjs). |
+| `goals` | What people come to do on this site. Used by every group without its own; catalog groups only have generic ones. |
+| `personality` | Pool of traits for everybody, or for one group inside `audience[]`; each person gets one. An id of the catalog, or a sentence of your own. Without it, catalog groups use the mix that suits them; `[]` turns it off. A trait also moves the numbers it contradicts (nobody is `impatient` with patience 5). |
+| `people` | Characters written by hand. They count towards the total, go first and are always in the pilot. Only `name` is required; also `group`, `label`, `fit`, `age`, `lang`, `device`, `tech`, `patience`, `personality` (they have **all** the traits listed), `goal`, `arrival`, `concerns`, `background`, `quirk`, `a11y` (e.g. `"screenreader"`), `account`, `readsFinePrint`. |
+| `tweaks` | Changes to a generated person, by the name shown by `profiles`: `personality`, `goal`, `arrival`, `concerns`, `background`, `quirk`, `tech`, `patience`. |
+
+Personality is part of each agent's character sheet, and the report adds a table by personality. Unknown groups, traits and fields are errors, so a typo is not silently ignored.
+
+### Your library: the same groups in every project
+
+`~/.web-testing-agent-farm/library.json` (or the file in `FARM_LIBRARY`) is read by all your projects. To share one with a team, keep it in a repo and point to it from the project: `"library": "../shared/farm-library.json"` (or a list). Order: built-in catalog, your library, the project's libraries, `project.json`; the last one wins.
+
+```json
+{
+  "population": { "padel": { "label": "Padel players", "age": [25, 50], "background": ["You play twice a week."] } },
+  "personalities": { "grumpy": { "label": "Grumpy", "note": "Everything bothers you, and you say so.", "patience": [1, 2] } },
+  "defaults": { "language": "es", "maxSteps": 10, "defaults": { "n": 12, "concurrency": 3, "budgetUsd": 2 } }
+}
+```
+
+`node bin/farm.mjs share <project> --group padel` writes a group of a project there. Texts can be plain or per language (`{ "en": …, "es": … }`). `defaults` only accepts `language`, `mainLanguage`, `model`, `analysisModel`, `maxSteps`, `defaults`, `pricing`, `a11y`, `personality` and `focus`: addresses, permissions, accounts and write rules always belong to the project.
 
 ### Brain, limits and prices
 
@@ -145,6 +186,8 @@ Each milestone is a yes/no per person ("did they ever reach it?") and becomes a 
 
 ## `archetypes.mjs`
 
+The same thing as code, with exact numbers (`count`) instead of shares. Use it **or** `audience`, not both. `personality`, `people` and `tweaks` work with it too.
+
 Exports `archetypes` (array) and, optionally, `a11yProfiles`.
 
 ```js
@@ -193,6 +236,7 @@ export const a11yProfiles = [
 | `FARM_PRICES` | JSON `{ "<model>": { "in": …, "out": … } }`, USD per million tokens |
 | `FARM_EFFORT` | `low` (default) \| `medium` \| `high`: how much each step thinks |
 | `FARM_RUNS_DIR` | Where runs are saved (default `./runs`) |
+| `FARM_LIBRARY` | Your library of groups, personalities and defaults (default `~/.web-testing-agent-farm/library.json`) |
 | `CLAUDE_BIN` | Path to the `claude` executable |
 | `FARM_VERBOSE` | `1` prints the progress log to the terminal |
 | `FARM_MAX_TOKENS` | Output cap per call in `anthropic-api` mode |

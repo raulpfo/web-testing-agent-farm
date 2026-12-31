@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { generateProfiles, pilotSample } from "../src/profiles.mjs";
 import { loadProject, defaultA11yProfiles } from "../src/project.mjs";
 import path from "node:path";
+import "./helpers.mjs";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

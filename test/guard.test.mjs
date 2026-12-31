@@ -5,8 +5,8 @@ import { installGuard } from "../src/guard.mjs";
 import { startDemoSite } from "./helpers.mjs";
 
 async function withPage(project, fn) {
+  const browser = await chromium.launch(); // before the site: if there is no browser the test must fail, not hang on an open server
   const site = await startDemoSite();
-  const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
     const events = [];

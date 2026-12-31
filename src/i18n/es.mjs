@@ -75,6 +75,7 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
         `Qué buscas: ${a.goal}.`,
         `Lo que más te preocupa: ${a.concerns.join("; ")}.`,
         `Manías: ${a.quirk}`,
+        ...(a.personality?.length ? [this.personality(a.personality)] : []),
         a.readsFinePrint ? "Letra pequeña: eres de las personas que leen la política de privacidad o los términos antes de dar sus datos." : "Letra pequeña: NO lees políticas de privacidad ni términos y condiciones (casi nadie lo hace); solo los abres si algo te hace desconfiar de verdad de la web.",
       ];
       if (a.a11y) lines.push(`Necesidad de accesibilidad — ${a.a11y.label}: ${a.a11y.note}`);
@@ -84,6 +85,8 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
       else lines.push(`Si decides registrarte o iniciar sesión, usa: email ${a.email} y contraseña ${a.password} (datos ficticios).`);
       return lines.join("\n");
     },
+    customPerson: "Personaje propio",
+    personality: (list) => `Personalidad: ${list.map((t) => (t.id && t.note ? `${t.label}. ${t.note}` : t.note || t.label)).join(" ")} Que se note en lo que haces, en lo que te fijas y en cómo lo dices.`,
     historyEmpty: "(es tu primera pantalla)",
     historyLine: (h) => `${h.n}. ${h.where} → ${h.did}${h.note ? ` (${h.note})` : ""}. «${h.reaction}»`,
     turn: ({ persona, n, maxSteps, history, note, screen }) => [
@@ -162,7 +165,7 @@ Responde SOLO con un objeto JSON, sin texto alrededor:
     decimal: ",",
     fit: { primario: "público objetivo", secundario: "público secundario", fuera: "fuera del público objetivo" },
     ageBands: ["menos de 18", "18-24", "25-39", "40-59", "60 o más"],
-    dims: { group: "Tipo de perfil", fit: "Encaje con el público objetivo", device: "Dispositivo", language: "Idioma", a11y: "Accesibilidad", age: "Edad", archetype: "Arquetipo" },
+    dims: { group: "Tipo de perfil", fit: "Encaje con el público objetivo", device: "Dispositivo", language: "Idioma", a11y: "Accesibilidad", age: "Edad", archetype: "Arquetipo", personality: "Personalidad" },
     deviceNames: { mobile: "Móvil", tablet: "Tableta", desktop: "Ordenador" },
     langNames: { es: "Español", en: "Inglés", fr: "Francés", de: "Alemán", pt: "Portugués", it: "Italiano" },
     noA11y: "Sin necesidad declarada",

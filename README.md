@@ -4,17 +4,18 @@
 
 Agent Farm builds a "farm" of personas (a rushed student, a sceptical journalist, a retired teacher on a phone, a screen-reader user, someone on a slow connection…). Each one opens your site in its own Playwright browser, looks at the page, decides what to do like that person would, and writes down what goes wrong. At the end an analyst model merges all the findings into one prioritised report.
 
-It works with **any website** (yours, locally or in staging). One project = one folder with a `project.json` and a list of persona archetypes.
+It works with **any website** (yours, locally or in staging). One project = one folder with a `project.json` that says what to test and who visits it.
 
 > 🇪🇸 [Leer en español](README.es.md)
 
 ## What you get
 
-- **N reproducible personas** (fixed seed) from your archetypes: age, language, device, technical level, patience, goal, worries, quirks, and cross-cutting accessibility needs.
+- **N reproducible personas** (fixed seed) from the population groups you choose: age, personality, language, device, technical level, patience, goal, worries, quirks, and cross-cutting accessibility needs.
+- **Your audience in a few lines**: ten population groups to pick from (teens, parents, seniors, small businesses…), ten personalities, your own groups, characters written by hand, and a personal library to reuse them in every project.
 - **One real browser per persona**: phone emulation, browser language, dark mode, slow 3G, 200 % / 400 % zoom, reduced motion, keyboard-only, screen-reader view.
 - **A look → think → act loop**: the agent sees the page text and numbered clickable elements, picks one action, logs findings (bug, confusion, accessibility, content, trust, performance, mobile, positive, idea; severity 1–4) and finally says whether it understood the product, would come back, would recommend or pay, and why it left.
 - **Automatic measurements on every page**: axe-core (WCAG), console and network errors, horizontal overflow, small touch targets, unnamed controls, missing alt text, tiny text, load times.
-- **A joint report**: priorities P0–P3 with reach ("7 of 100 people, mostly mobile"), recommendation, evidence and screenshots; results by profile type, device, language, age and accessibility; a conversion funnel; quotes. Files: `informe.html`, `informe.md`, `hallazgos.csv`, `agentes.csv`, `datos.json`.
+- **A joint report**: priorities P0–P3 with reach ("7 of 100 people, mostly mobile"), recommendation, evidence and screenshots; results by profile type, device, language, age, personality and accessibility; a conversion funnel; quotes. Files: `informe.html`, `informe.md`, `hallazgos.csv`, `agentes.csv`, `datos.json`.
 - **Reports and prompts in English or Spanish** (`"language"` in `project.json`; adding a language is one file).
 
 ## Quick start (free, 2 minutes)
@@ -39,7 +40,7 @@ To use a **real brain** drop `FARM_BACKEND=mock` (see [The brain](#the-brain-whe
 
 ## Use it as a Claude skill (Claude Code plugin)
 
-The repository is also a Claude Code plugin with one skill. Install it and ask Claude *"test my site with a farm of agents"*: it first **asks you** about your audience, where the app is exposed, test accounts/keys, and how many agents to create and run in parallel; then it creates the project in **your** repo, reads your code to write the personas, runs the safety checks and a pilot, **asks you before spending**, runs the farm and summarises the report.
+The repository is also a Claude Code plugin with one skill. Install it and ask Claude *"test my site with a farm of agents"*: it first **asks you** about your audience (it suggests which population groups to include and lets you give the bots a personality), where the app is exposed, test accounts/keys, and how many agents to create and run in parallel; then it creates the project in **your** repo, reads your code to write the personas, runs the safety checks and a pilot, **asks you before spending**, runs the farm and summarises the report.
 
 ```text
 /plugin marketplace add raulpfo/web-testing-agent-farm
@@ -55,9 +56,10 @@ Your projects and run results live in your own repo (`./agent-farm/`), never ins
 ## Test your own site
 
 ```bash
-node bin/farm.mjs init my-site          # creates ./projects/my-site from the example (private: git-ignored)
-$EDITOR projects/my-site/project.json   # baseUrl, name, what a visitor knows, milestones…
-$EDITOR projects/my-site/archetypes.mjs # who visits your site
+node bin/farm.mjs catalog               # population groups and personalities to choose from
+node bin/farm.mjs init my-site --url http://localhost:3000 --audience "teens:4,parents:2:secundario,skeptics:1"
+                                        # creates ./projects/my-site (private: git-ignored)
+$EDITOR projects/my-site/project.json   # name, what a visitor knows, goals, audience, characters of your own, milestones…
 node bin/farm.mjs check my-site         # safety checks: site up, brain available, right database…
 node bin/farm.mjs profiles my-site      # preview the personas (free, no browser)
 node bin/farm.mjs pilot my-site --n 6   # small real run + time and cost estimate for the full run
@@ -66,6 +68,8 @@ node bin/farm.mjs report my-site --run <run-id>
 ```
 
 `<project>` can also be a **path** to a folder anywhere on disk: `node bin/farm.mjs run ../my-company/farm/shop`.
+
+**Reuse it in other projects:** `node bin/farm.mjs share my-site --group <id>` saves a group in your library (`~/.web-testing-agent-farm/library.json`), and any project can then use it by its id. The library can also hold your personalities and default settings. See [docs/CONFIG.md](docs/CONFIG.md#your-library-the-same-groups-in-every-project).
 
 A run can be **resumed** (same `--run`, finished agents are skipped) and **stopped** by creating a file named `STOP` inside `runs/<project>/<run>/`. Runs are saved in `./runs`, or wherever `FARM_RUNS_DIR` points.
 
@@ -157,7 +161,7 @@ Other environment variables: `FARM_EFFORT` (`low`|`medium`|`high`, default `low`
 ## How it works
 
 ```
-profiles   archetypes + seed ──► N personas (name, age, language, device, needs, goal, worries…)
+profiles   audience + seed ──► N personas (name, age, language, device, needs, goal, worries…)
 agent      launch a browser for the persona ──► repeat: observe page → model decides → act
 guard      every request passes the guard: foreign origin? write? ──► blocked / simulated / allowed
 report     findings + measurements ──► analyst model groups by segment ──► priorities, evidence, screenshots
@@ -177,6 +181,8 @@ src/llm.mjs               claude -p / Anthropic API / mock
 src/runner.mjs            parallelism, resume, stop, budget
 src/report.mjs            joint analysis → HTML / Markdown / CSV
 src/project.mjs           project loading, ${ENV} substitution, validation
+src/audience.mjs          who visits: groups, personalities, characters, your library
+src/catalog.mjs           built-in population groups and personalities
 src/preflight.mjs         safety checks before launching
 src/i18n/                 prompt and report texts per language (en, es)
 .claude-plugin/           Claude Code plugin + marketplace manifests

@@ -80,6 +80,7 @@ Reply ONLY with a JSON object, no text around it:
         `What you are looking for: ${a.goal}.`,
         `What worries you most: ${a.concerns.join("; ")}.`,
         `Quirks: ${a.quirk}`,
+        ...(a.personality?.length ? [this.personality(a.personality)] : []),
         a.readsFinePrint ? "Fine print: you are the kind of person who reads the privacy policy or the terms before giving your data." : "Fine print: you do NOT read privacy policies or terms and conditions (almost nobody does); you only open them if something makes you really distrust the site.",
       ];
       if (a.a11y) lines.push(`Accessibility need — ${a.a11y.label}: ${a.a11y.note}`);
@@ -89,6 +90,8 @@ Reply ONLY with a JSON object, no text around it:
       else lines.push(`If you decide to sign up or log in, use: email ${a.email} and password ${a.password} (fictitious data).`);
       return lines.join("\n");
     },
+    customPerson: "Custom character",
+    personality: (list) => `Personality: ${list.map((t) => (t.id && t.note ? `${t.label}. ${t.note}` : t.note || t.label)).join(" ")} Let it show in what you do, what you notice and how you say it.`,
     historyEmpty: "(this is your first screen)",
     historyLine: (h) => `${h.n}. ${h.where} → ${h.did}${h.note ? ` (${h.note})` : ""}. «${h.reaction}»`,
     turn: ({ persona, n, maxSteps, history, note, screen }) => [
@@ -168,7 +171,7 @@ Reply ONLY with a JSON object, no text around it:
     decimal: ".",
     fit: { primario: "target audience", secundario: "secondary audience", fuera: "outside the target audience" },
     ageBands: ["under 18", "18-24", "25-39", "40-59", "60 or older"],
-    dims: { group: "Profile type", fit: "Fit with the target audience", device: "Device", language: "Language", a11y: "Accessibility", age: "Age", archetype: "Archetype" },
+    dims: { group: "Profile type", fit: "Fit with the target audience", device: "Device", language: "Language", a11y: "Accessibility", age: "Age", archetype: "Archetype", personality: "Personality" },
     deviceNames: { mobile: "Phone", tablet: "Tablet", desktop: "Computer" },
     langNames,
     noA11y: "No declared need",

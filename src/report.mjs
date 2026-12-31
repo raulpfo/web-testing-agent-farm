@@ -54,6 +54,7 @@ export async function buildReport({ project, projectDir, runDir, model, skipLlm 
     a11y: (p) => (p.a11y ? p.a11y.label : R.noA11y),
     age: ageBand,
     archetype: (p) => p.archetypeLabel,
+    ...(results.some((r) => r.persona.personality?.length) ? { personality: (p) => p.personality?.map((t) => t.label).join(" + ") || "–" } : {}),
   };
   function statsFor(list) {
     const v = list.filter((r) => r.verdict);

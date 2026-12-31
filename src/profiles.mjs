@@ -1,5 +1,10 @@
 // Profile generator: combines a project's archetypes with names, ages, devices and accessibility needs using a fixed
 // seed (same result every time). Nothing here is specific to a project.
+//
+// Two ways of deciding how many people of each kind there are:
+//   count   (archetypes.mjs)               fixed numbers, in the order of the file
+//   share   (project.json → "audience")    proportions of a total: any total gives a representative mix, and asking for more people
+//                                          adds to the ones there were instead of changing them
 
 const NAMES = {
   es: { first: ["Lucía", "Martín", "Carmen", "Pablo", "Sofía", "Álvaro", "Marta", "Javier", "Laura", "Daniel", "Elena", "Adrián", "Paula", "Sergio", "Irene", "Hugo", "Nuria", "Rubén", "Claudia", "Iván", "Rosa", "Manuel", "Pilar", "José Luis", "Amparo", "Joan", "Aitana", "Mateo", "Noelia", "Gonzalo", "Yolanda", "Fernando", "Beatriz", "Raquel", "Alberto", "Inés", "Cristina", "Tomás", "Silvia", "Víctor"],
@@ -20,6 +25,8 @@ const COUNTRIES = { es: ["España", "España", "España", "España", "México", 
   de: ["Alemania", "Alemania", "Austria", "Suiza"], pt: ["Portugal", "Portugal", "Brasil"], it: ["Italia", "Italia", "Suiza"] };
 const LOCALES = { es: "es-ES", en: "en-GB", fr: "fr-FR", de: "de-DE", pt: "pt-PT", it: "it-IT" };
 const TZ = { es: "Europe/Madrid", en: "Europe/London", fr: "Europe/Paris", de: "Europe/Berlin", pt: "Europe/Lisbon", it: "Europe/Rome" };
+
+export const LANGUAGES = Object.keys(NAMES);
 
 const DESKTOP_VIEWPORTS = [[1920, 1080], [1536, 864], [1440, 900], [1366, 768], [1280, 720]];
 const MOBILE_DEVICES = ["iPhone 13", "Pixel 7", "iPhone SE", "Galaxy S9+", "iPhone 12 Pro Max"];
@@ -50,42 +57,94 @@ function sample(r, arr, n) {
   while (out.length < n && copy.length) out.push(copy.splice(Math.floor(r() * copy.length), 1)[0]);
   return out;
 }
+/** Order of the groups for `total` people, spreading them by share (smooth weighted round-robin), so every prefix keeps the proportions. */
+function spread(archetypes, total) {
+  const sum = archetypes.reduce((s, a) => s + a.share, 0), credit = archetypes.map(() => 0), out = [];
+  while (out.length < total && sum > 0) {
+    let best = 0;
+    archetypes.forEach((a, i) => { credit[i] += a.share; if (credit[i] > credit[best] + 1e-9) best = i; });
+    credit[best] -= sum;
+    out.push(archetypes[best]);
+  }
+  return out;
+}
+const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; };
+const clamp = (v, range) => (range ? Math.min(range[1], Math.max(range[0], v)) : v);
+/** A personality also moves the numbers it contradicts: nobody is "impatient" with patience 5/5. */
+function withTraits(p, traits, only = null) {
+  const out = { ...p, personality: traits.map(({ id, label, note }) => ({ id, label, note })) };
+  for (const t of traits) for (const k of ["tech", "patience"]) if (!only || only.has(k)) out[k] = clamp(out[k], t[k]);
+  return out;
+}
+function withNeed(p, prof) {
+  const out = { ...p, a11y: { mode: prof.mode, label: prof.label, note: prof.note, zoom: prof.zoom ?? 1, reducedMotion: !!prof.reducedMotion } };
+  // Screen reader, keyboard and low vision use a desktop; tremor often goes with a phone or tablet.
+  if (["screenreader", "keyboard", "lowvision", "lowvision400"].includes(prof.mode)) Object.assign(out, { device: "desktop", deviceName: "Desktop", viewport: p.viewport ?? { width: 1280, height: 720 }, network: "normal" });
+  return out;
+}
 const slug = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "");
 
-export function generateProfiles({ archetypes, a11yProfiles = [], seed = 20261220, testData = {} }) {
+/**
+ * `total` only matters for archetypes with `share`. `cast` = characters written by hand (src/audience.mjs), always first;
+ * `tweaks` = { name: changes } for generated people; `a11yCatalog` = every accessibility need, for the hand-written ones.
+ */
+export function generateProfiles({ archetypes, a11yProfiles = [], seed = 20261220, testData = {}, total = 0, cast = [], tweaks = {}, a11yCatalog = [] }) {
   const emailDomain = testData.emailDomain ?? "example.com", password = testData.password ?? "Test-Password-2026!";
-  const r = rng(seed);
-  const rh = rng((seed ^ 0x9e3779b1) >>> 0); // separate stream for habits, so adding traits never reshuffles the people of an existing seed
-  const used = new Set();
+  const streams = (s) => ({ r: rng(s), rh: rng((s ^ 0x9e3779b1) >>> 0), rp: rng((s ^ 0x5bd1e995) >>> 0) }); // separate streams for habits and personality, so adding traits never reshuffles the people of an existing seed
+  const shared = streams(seed);
+  const r = shared.r;
+  const used = new Set(cast.map((c) => c.name));
   const people = [];
+  const bags = new Map();
+  // Everybody in a group gets one trait of its pool, and none repeats until all have been used.
+  const nextTrait = (a, rp) => { let bag = bags.get(a.id); if (!bag?.length) bags.set(a.id, (bag = sample(rp, a.personality, a.personality.length))); return bag.pop(); };
 
-  for (const a of archetypes) {
-    for (let i = 0; i < a.count; i++) {
-      const lang = weighted(r, a.langs);
-      const pool = NAMES[lang];
-      let name;
-      do { name = `${pick(r, pool.first)} ${pick(r, pool.last)}`; } while (used.has(name));
-      used.add(name);
-      const device = weighted(r, a.devices);
-      const mobile = device === "mobile";
-      const tablet = !mobile && device === "desktop" && r() < 0.06;
-      const age = between(r, a.age);
-      const viewport = mobile ? null : tablet ? null : (() => { const [w, h] = pick(r, DESKTOP_VIEWPORTS); return { width: w, height: h }; })();
-      people.push({
-        archetype: a.id, archetypeLabel: a.label, group: a.group, fit: a.fit, _a11yOk: a.a11yOk,
-        name, age, lang, country: pick(r, COUNTRIES[lang]), locale: LOCALES[lang], timezone: TZ[lang],
-        device: tablet ? "tablet" : device, deviceName: mobile ? pick(r, MOBILE_DEVICES) : tablet ? pick(r, TABLET_DEVICES) : "Desktop", viewport,
-        tech: between(r, a.tech), patience: between(r, a.patience),
-        arrival: pick(r, a.arrival), goal: pick(r, a.goals), concerns: sample(r, a.concerns, 3),
-        background: pick(r, a.background), quirk: pick(r, a.quirk),
-        // Most people never open the privacy policy or terms: only some do (sceptics, careful or technical profiles). Archetypes can set
-        // `finePrint` (0-1, chance that this person reads the legal pages); the default depends on the technical level.
-        readsFinePrint: rh() < (a.finePrint ?? (a.tech?.[1] >= 4 ? 0.25 : 0.05)),
-        colorScheme: age < 30 && r() < 0.4 ? "dark" : "light",
-        network: mobile && r() < 0.15 ? "slow3g" : "normal",
-        a11y: null,
-      });
-    }
+  const create = (a, { r, rh, rp }) => {
+    const lang = weighted(r, a.langs);
+    const pool = NAMES[lang];
+    let name = a.name;
+    for (let tries = 0; !name || (!a.name && used.has(name)); tries++) name = `${pick(r, pool.first)} ${pick(r, pool.last)}${tries > 50 ? " " + pick(r, pool.last) : ""}`;
+    used.add(name);
+    const device = weighted(r, a.devices);
+    const mobile = device === "mobile";
+    const tablet = !mobile && device === "desktop" && r() < 0.06 && !a.name;
+    const age = between(r, a.age);
+    const viewport = mobile ? null : tablet ? null : (() => { const [w, h] = pick(r, DESKTOP_VIEWPORTS); return { width: w, height: h }; })();
+    const person = {
+      archetype: a.id, archetypeLabel: a.label, group: a.group, fit: a.fit, _a11yOk: a.a11yOk,
+      name, age, lang, country: pick(r, COUNTRIES[lang]), locale: LOCALES[lang], timezone: TZ[lang],
+      device: tablet ? "tablet" : device, deviceName: mobile ? pick(r, MOBILE_DEVICES) : tablet ? pick(r, TABLET_DEVICES) : "Desktop", viewport,
+      tech: between(r, a.tech), patience: between(r, a.patience),
+      arrival: pick(r, a.arrival), goal: pick(r, a.goals), concerns: sample(r, a.concerns, 3),
+      background: pick(r, a.background), quirk: pick(r, a.quirk),
+      readsFinePrint: false,
+      colorScheme: age < 30 && r() < 0.4 ? "dark" : "light",
+      network: mobile && r() < 0.15 ? "slow3g" : "normal",
+      a11y: null,
+    };
+    const traits = !a.personality?.length ? [] : a.name ? a.personality : [nextTrait(a, rp)]; // a character written by hand has them all
+    // Most people never open the privacy policy or terms: only some do (sceptics, careful or technical profiles). Archetypes can set
+    // `finePrint` (0-1, chance that this person reads the legal pages); the default depends on the technical level.
+    person.readsFinePrint = rh() < Math.max(a.finePrint ?? (a.tech?.[1] >= 4 ? 0.25 : 0.05), ...traits.map((t) => t.finePrint ?? 0));
+    return traits.length ? withTraits(person, traits) : person;
+  };
+
+  for (const c of cast) {
+    const p = create(c, streams((seed ^ hash(c.name)) >>> 0));
+    p.concerns = c.concerns; p._a11yOk = false; p.handmade = true;
+    if (c.account) p.account = c.account;
+    if (c.readsFinePrint !== undefined) p.readsFinePrint = c.readsFinePrint;
+    const need = c.a11y && a11yCatalog.find((x) => x.mode === c.a11y);
+    people.push(need ? withNeed(p, need) : p);
+  }
+  if (archetypes.some((a) => a.share !== undefined)) {
+    const byGroup = new Map(archetypes.map((a) => [a, streams((seed ^ hash(a.id)) >>> 0)]));
+    for (const a of spread(archetypes, total - people.length)) people.push(create(a, byGroup.get(a)));
+  } else for (const a of archetypes) for (let i = 0; i < a.count; i++) people.push(create(a, shared));
+
+  for (const p of people) {
+    const { personality, ...t } = (!p.handmade && Object.hasOwn(tweaks, p.name) && tweaks[p.name]) || {};
+    Object.assign(p, t, personality ? withTraits({ ...p, ...t }, personality, new Set(["tech", "patience"].filter((k) => t[k] === undefined))) : {});
   }
 
   // Cross-cutting accessibility assignment: only among archetypes that allow it, spread across groups.
@@ -105,10 +164,8 @@ export function generateProfiles({ archetypes, a11yProfiles = [], seed = 2026122
       }
       if (best < 0) break;
       const x = shuffled[best];
-      x.p.a11y = { mode: prof.mode, label: prof.label, note: prof.note, zoom: prof.zoom ?? 1, reducedMotion: !!prof.reducedMotion };
+      Object.assign(x.p, withNeed(x.p, prof));
       byGroupUsed[x.p.group] = (byGroupUsed[x.p.group] ?? 0) + 1;
-      // Screen reader, keyboard and low vision use a desktop; tremor often goes with a phone or tablet.
-      if (["screenreader", "keyboard", "lowvision", "lowvision400"].includes(prof.mode)) { x.p.device = "desktop"; x.p.deviceName = "Desktop"; x.p.viewport ??= { width: 1280, height: 720 }; x.p.network = "normal"; }
     }
   }
 
@@ -127,6 +184,7 @@ export function generateProfiles({ archetypes, a11yProfiles = [], seed = 2026122
 export function pilotSample(profiles, n = 6) {
   const picked = [];
   const take = (pred) => { const x = profiles.find((p) => !picked.includes(p) && pred(p)); if (x) picked.push(x); };
+  for (const p of profiles.filter((p) => p.handmade)) take((x) => x === p); // whoever writes a character wants to see it in the pilot
   for (const acc of [...new Set(profiles.map((p) => p.account).filter(Boolean))]) take((p) => p.account === acc && !p.a11y); // one per logged-in account
   take((p) => p.a11y?.mode === "screenreader");
   const mainLang = Object.entries(profiles.reduce((m, p) => ((m[p.lang] = (m[p.lang] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -144,6 +202,6 @@ export function distribution(profiles) {
   return {
     total: profiles.length,
     group: count((p) => p.group), fit: count((p) => p.fit), language: count((p) => p.lang), device: count((p) => p.device),
-    age: count(age), accessibility: count((p) => p.a11y?.mode ?? "none"),
+    age: count(age), ...(profiles.some((p) => p.personality?.length) ? { personality: count((p) => p.personality?.map((t) => t.label).join(" + ") || "none") } : {}), accessibility: count((p) => p.a11y?.mode ?? "none"),
   };
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import "./helpers.mjs";
 import { fileURLToPath } from "node:url";
 import { loadProject, isLocalHost, groupLabel, validateProject, initProject } from "../src/project.mjs";
 
@@ -56,12 +57,18 @@ test("group labels: string, per-language object, or readable fallback", () => {
   assert.equal(groupLabel(p, "some-group"), "Some group");
 });
 
-test("init scaffolds a runnable project from the example", async () => {
+test("init creates a neutral project that loads as it is, or a copy of the example", async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "farm-root-"));
   fs.cpSync(path.join(root, "examples"), path.join(tmpRoot, "examples"), { recursive: true });
   const dir = initProject(tmpRoot, "my-site");
-  assert.ok(fs.existsSync(path.join(dir, "archetypes.mjs")));
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8")).id, "my-site");
+  const { project, archetypes } = await loadProject(tmpRoot, "my-site");
+  assert.equal(project.id, "my-site");
+  assert.ok(archetypes.length >= 4);
+  assert.doesNotMatch(JSON.stringify([project, archetypes]), /recipe/i, "nothing of the demo is left in a new project");
+  const demo = initProject(tmpRoot, "demo-copy", { template: "demo" });
+  assert.ok(fs.existsSync(path.join(demo, "archetypes.mjs")));
+  assert.throws(() => initProject(tmpRoot, "typo", { audience: "tens:4" }), /unknown population group "tens"/);
+  assert.ok(!fs.existsSync(path.join(tmpRoot, "projects", "typo")), "a wrong audience writes nothing");
   assert.throws(() => initProject(tmpRoot, "my-site"), /already exists/);
   assert.throws(() => initProject(tmpRoot, "../evil"), /may only contain/);
   const elsewhere = initProject(tmpRoot, "other", { dir: path.join(tmpRoot, "my-repo", "farm") });
